@@ -1,0 +1,47 @@
+// File History v1.0 - Windows x64
+[VarDef,rsDll,""]
+[VarDef,rsFile,""]
+[VarDef,rsResult,0]
+[RoutineDef,rsShow,
+    [VarSet,rsDll,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]]
+    [If,[FileExists,rsDll],
+        [If,[MemGetSize,RSPathBlock],[MemDelete,RSPathBlock]]
+        [MemCreate,RSPathBlock,512,0]
+        [VarSet,rsResult,[FileExecute,rsDll,"ShowHistory","",rsStartup,RSPathBlock]]
+        [VarSet,rsFile,""]
+        [MemReadString,RSPathBlock,rsFile,0]
+        [MemDelete,RSPathBlock]
+        [If,rsResult < 0,[Note,"File History could not create the picker."]]
+        [If,rsResult > 0,
+            [If,[FileExists,rsFile],
+                [If,rsResult == 1,
+                    [FileNameSetNext,rsFile]
+                    [IPress,"File:Open"]
+                ,
+                    [FileNameSetNext,rsFile]
+                    [IPress,"Tool:Load Tool"]
+                ]
+            ,
+                [Note,"Cannot read the selected path. Try a shorter local path."]
+            ]
+        ]
+    ,
+        [Note,"Missing FileHistoryData/FileHistory.dll beside FileHistory.zsc"]
+    ]
+,rsStartup]
+[ISubPalette,"ZPlugin:File History"]
+[IButton,"ZPlugin:File History:Recent Projects","Open recent ZPR and ZTL files",
+    [If,[MemGetSize,FH17Automatic],
+        [MemDelete,FH17Automatic]
+    ,
+        [RoutineCall,rsShow,0]
+    ]
+]
+[If,[MemGetSize,FH17Scheduled] == 0,
+    [If,[FileExists,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]],
+        [MemCreate,FH17Scheduled,1,0]
+        [VarSet,rsDll,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]]
+        [VarSet,rsResult,[FileExecute,rsDll,"ScheduleHistory","",0]]
+
+    ]
+]
