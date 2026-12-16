@@ -21,8 +21,8 @@ static BOOL patch(BOOL remove){
  if(!updated){free(src);return FALSE;}
  if(!strcmp(src,updated)){free(src);free(updated);return TRUE;}
  free(src);
- swprintf(tmp,1024,L"%ls.FileHistory-%lu.tmp",p,GetCurrentProcessId());
- swprintf(bak,1024,L"%ls.FileHistory-%llu.bak",p,(unsigned long long)GetTickCount64());
+ swprintf(tmp,1024,L"%ls.ZFileManager-%lu.tmp",p,GetCurrentProcessId());
+ swprintf(bak,1024,L"%ls.ZFileManager-%llu.bak",p,(unsigned long long)GetTickCount64());
  f=CreateFile(tmp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
  if(f==INVALID_HANDLE_VALUE){free(updated);return FALSE;}
  n=strlen(updated);ok=WriteFile(f,updated,n,&got,NULL)&&got==n&&FlushFileBuffers(f);

@@ -4,3 +4,12 @@
 *.res
 *.zsc
 *.ppm
+
+/ZFileManagerData/
+.zig-cache/
+zig-out/
+*.obj
+*.pdb
+*.exp
+*.o
+*.zip

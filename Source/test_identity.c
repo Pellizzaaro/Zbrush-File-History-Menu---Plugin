@@ -37,13 +37,13 @@ static int FindFirstFile(LPCWSTR p,WIN32_FIND_DATA *d){
 #include "identity.h"
 int main(void){
  count=1;files[0]=L"One.ztl";wcscpy(items[0].path,L"C:\\One.ztl");
- assert(!reconcile()&&items[0].id.lo==71);
+ assert(!reconcile(items,&count)&&items[0].id.lo==71);
  files[0]=L"TWO.ZTL";files[1]=L"One.ztl";
- assert(reconcile()&&!wcscmp(items[0].path,L"C:\\TWO.ZTL"));
- files[0]=L"two.ztl";assert(reconcile()&&!wcscmp(items[0].path,L"C:\\two.ztl"));
- files[0]=NULL;assert(!reconcile()&&!wcscmp(items[0].path,L"C:\\two.ztl"));
- files[0]=L"Three.ztl";files[2]=L"Alias.ztl";ids[2]=71;assert(!reconcile());
- files[2]=NULL;items[1]=items[0];count=2;assert(reconcile()&&count==1);
+ assert(reconcile(items,&count)&&!wcscmp(items[0].path,L"C:\\TWO.ZTL"));
+ files[0]=L"two.ztl";assert(reconcile(items,&count)&&!wcscmp(items[0].path,L"C:\\two.ztl"));
+ files[0]=NULL;assert(!reconcile(items,&count)&&!wcscmp(items[0].path,L"C:\\two.ztl"));
+ files[0]=L"Three.ztl";files[2]=L"Alias.ztl";ids[2]=71;assert(!reconcile(items,&count));
+ files[2]=NULL;items[1]=items[0];count=2;assert(reconcile(items,&count)&&count==1);
  assert(!wcscmp(items[0].path,L"C:\\Three.ztl"));
- files[0]=L"Different.txt";assert(!reconcile());puts("Identity simulation passed");
+ files[0]=L"Different.txt";assert(!reconcile(items,&count));puts("Identity simulation passed");
 }

@@ -1,4 +1,5 @@
 #include "delay.h"
+#include <stddef.h>
 static HWND mainWindow;
 static ULONGLONG bestArea;
 static BOOL CALLBACK findMain(HWND h,LPARAM unused){
@@ -14,6 +15,7 @@ static HWND findOwner(void){mainWindow=NULL;bestArea=0;EnumWindows(findMain,0);r
    the host's initialized interpreter. Never start or stop an interpreter. */
 typedef struct {
  int (*initialized)(void);
+ int (*finalizing)(void);
  int (*enter)(void);
  void (*leave)(int);
  void *(*importModule)(const char*);
@@ -21,6 +23,7 @@ typedef struct {
  void (*drop)(void*);
  void (*clear)(void);
  void *(*error)(void);
+ ptrdiff_t (*wide)(void*,WCHAR*,ptrdiff_t);
 } HostPython;
 static HostPython py;
 static BOOL hostReady(void){
@@ -33,10 +36,61 @@ static BOOL hostReady(void){
   API(leave,"PyGILState_Release");API(importModule,"PyImport_ImportModule");
   API(call,"PyObject_CallMethod");API(drop,"Py_DecRef");
   API(clear,"PyErr_Clear");API(error,"PyErr_Occurred");
+  py.wide=(__typeof__(py.wide))GetProcAddress(h,"PyUnicode_AsWideChar");
 #undef API
-  if(!continued&&py.initialized())return TRUE;
+  py.finalizing=(__typeof__(py.finalizing))GetProcAddress(h,"Py_IsFinalizing");
+  if(!py.finalizing)py.finalizing=(__typeof__(py.finalizing))GetProcAddress(h,"_Py_IsFinalizing");
+  if(!continued&&py.initialized()&&(!py.finalizing||!py.finalizing()))return TRUE;
  }
  return FALSE;
+}
+static BOOL isDocumentLaunch(void){
+ static BOOL checked,document;
+ if(checked)return document;
+ int argc=0;
+ LPWSTR *args=CommandLineToArgvW(GetCommandLineW(),&argc);
+ if(!args)return FALSE;
+ BOOL wasDocument=document;
+ checked=TRUE;
+ for(int i=1;i<argc;i++){
+  if(args[i][0]==L'-'||args[i][0]==L'/'||!typeOf(args[i]))continue;
+  document=TRUE;
+  if(!rememberFile(args[i]))checked=FALSE;
+ }
+ LocalFree(args);
+ if(document&&!wasDocument)record(L"Startup picker skipped for a document launch");
+ return document;
+}
+static UINT_PTR trackingTimer;
+static void CALLBACK trackTick(HWND unused,UINT msg,UINT_PTR id,DWORD tick){
+ static WCHAR previous[MAX_PATH];
+ if(id!=trackingTimer||busy)return;
+ isDocumentLaunch();
+ if(!hostReady()||!py.wide)return;
+
+ /* Read the host's latest file action on its UI thread. ZBrush exposes
+    the same filename for native open and save commands. */
+ WCHAR path[MAX_PATH]={0};
+ BOOL sampled=FALSE;
+ int state=py.enter();
+ if(!py.error()){
+  void *commands=py.importModule("zbrush.commands");
+  if(commands){
+   void *name=py.call(commands,"get_last_used_filename",NULL);
+   if(name){
+    ptrdiff_t length=py.wide(name,path,MAX_PATH);
+    if(length>=0){
+     if(length>=MAX_PATH)path[0]=0;
+     sampled=TRUE;
+    }
+    py.drop(name);
+   }
+   py.drop(commands);
+  }
+  if(py.error())py.clear();
+ }
+ py.leave(state);
+ if(sampled&&_wcsicmp(previous,path)&&(!typeOf(path)||rememberFile(path)))wcscpy(previous,path);
 }
 static UINT_PTR launchTimer;
 static ULONGLONG requested,visibleSince;
@@ -65,11 +119,15 @@ static void CALLBACK launchTick(HWND unused,UINT msg,UINT_PTR id,DWORD tick){
  if(!invoked&&!busy&&IsWindow(h)&&IsWindowVisible(h)&&!IsIconic(h))delayedPicker(h);
 }
 __declspec(dllexport) float ScheduleHistory(char *text,double ignored,char *buf,int size,char *second,int len,char **data){
- if(!pref(L"Startup",1)){record(L"Startup disabled in preferences");return 0;}
- if(launchTimer||invoked||busy)return 0;
+ if(busy||!userAction(0))return 0;
+ BOOL document=isDocumentLaunch();
 
  HMODULE keep;
  if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,(LPCWSTR)&launchTick,&keep)){record(L"Cannot retain timer module");return 0;}
+ if(!trackingTimer)trackingTimer=SetTimer(NULL,0,150,trackTick);
+ if(document||launchTimer||invoked)return 0;
+ if(!pref(L"Startup",1)){record(L"Startup disabled in preferences");return 0;}
+
  requested=GetTickCount64();visibleSince=0;
  launchTimer=SetTimer(NULL,0,100,launchTick);
  record(launchTimer?L"Native startup timer armed":L"Timer unavailable");

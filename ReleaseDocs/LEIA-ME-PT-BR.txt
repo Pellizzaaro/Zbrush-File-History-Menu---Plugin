@@ -1,4 +1,4 @@
-﻿FILE HISTORY v1.0 | Windows x64
+﻿ZFileManager for ZBrush v1.2 | Windows x64
 
 Desenvolvido para o ZBrush 2026. Versões anteriores podem ser incompatíveis.
 O instalador, o desinstalador e a DLL não têm assinatura digital.
@@ -7,7 +7,7 @@ Feche o ZBrush antes de instalar. Escolha UM método.
 
 INSTALADOR
 
-1. Execute Installer\FileHistory-Setup.exe e, caso deseje, selecione Português (Brasil).
+1. Execute Installer\ZFileManager-Setup.exe e, caso deseje, selecione Português (Brasil).
 
 2. Escolha o destino de acordo com a sua versão.
 
@@ -26,11 +26,11 @@ INSTALADOR
 
 INSTALAÇÃO MANUAL
 
-1. No ZBrush, acesse ZScript > Load e abra Manual\FileHistory.txt.
+1. No ZBrush, acesse ZScript > Load e abra Manual\ZFileManager.txt.
    Feche o ZBrush.
 
-2. Copie FileHistory.zsc (gerado na mesma pasta de FileHistory.txt)
-   e a pasta FileHistoryData para UM dos locais abaixo.
+2. Copie ZFileManager.zsc (gerado na mesma pasta de ZFileManager.txt)
+   e a pasta ZFileManagerData para UM dos locais abaixo.
 
    ZBrush 2026.1 ou posterior
    ZBrush Assets\ZStartup\ZPlugs64
@@ -44,9 +44,26 @@ INSTALAÇÃO MANUAL
 3. Reinicie o ZBrush.
 
 ABRIR MANUALMENTE
-ZPlugin > File History > Recent Projects
+ZPlugin > ZFileManager > Recent Projects
 
 DESINSTALAÇÃO
-Feche o ZBrush. Execute Installer\FileHistory-Uninstall.exe, selecione a mesma
+Feche o ZBrush. Execute Installer\ZFileManager-Uninstall.exe, selecione a mesma
 instalação e o mesmo destino e clique em Desinstalar. Se preferir, exclua
-apenas FileHistory.zsc e a pasta FileHistoryData desse local.
+apenas ZFileManager.zsc e a pasta ZFileManagerData desse local.
+
+ATUALIZAÇÃO E REDEFINIÇÃO
+
+Use o instalador no mesmo local do File History. Por padrão, ele substitui
+o plugin anterior e mantém coleções, histórico e configurações. Na atualização
+manual, remova FileHistory.zsc da pasta de plugins antes de carregar o
+ZFileManager. O plugin migra a chave RecentShelfZB do usuário atual para
+Software\ZFileManager automaticamente.
+
+A instalação limpa redefine os dados do usuário após a instalação bem-sucedida.
+A opção de inicialização define a nova preferência. O desinstalador mantém
+os dados, a menos que você escolha removê-los.
+
+Em Configurações, redefina a interface, limpe o histórico ou redefina todos
+os dados do plugin. Um perfil novo registra arquivos recentes a partir desse
+momento. Essas ações não alteram arquivos ZTL ou ZPR nem os itens recentes
+do Windows.

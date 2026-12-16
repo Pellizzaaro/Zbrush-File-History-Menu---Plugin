@@ -7,6 +7,7 @@ static BOOL pt;
 #define TR(en,br) (pt?(br):(en))
 #undef MessageBox
 #define MessageBox(h,m,t,f) MessageBoxExW(h,m,t,f,pt?0x0416:0x0409)
+#define SETUP_UI
 #include "../Source/theme.h"
 #include "../Picker.h"
 #include <dwmapi.h>
@@ -16,14 +17,15 @@ static BOOL pt;
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef UNINSTALL_ONLY
-#define title TR(L"Uninstall File History",L"Desinstalar o File History")
+#define title TR(L"Uninstall ZFileManager",L"Desinstalar o ZFileManager")
 #else
-#define title TR(L"File History Setup",L"Instalação do File History")
+#define title TR(L"ZFileManager Setup",L"Instalação do ZFileManager")
 #endif
 typedef WCHAR Path[1024];
 static Path root,source,compiled,stage,folder;
 static int waiting,ticks,stable;
 static DWORD last,automatic;
+static BOOL cleanInstall;
 static HWND w;
 static BOOL file(LPCWSTR p){DWORD a=GetFileAttributes(p);return a!=INVALID_FILE_ATTRIBUTES&&!(a&FILE_ATTRIBUTE_DIRECTORY);}
 static BOOL dir(LPCWSTR p){DWORD a=GetFileAttributes(p);return a!=INVALID_FILE_ATTRIBUTES&&(a&FILE_ATTRIBUTE_DIRECTORY);}
@@ -148,38 +150,42 @@ static BOOL verifyDll(LPCWSTR path){
  free(bytes);CloseHandle(f);return good;
 }
 static BOOL bridge(LPCWSTR dirpath){
- Path z;swprintf(z,1024,L"%ls\\FileHistory.zsc",dirpath);
+ Path z;swprintf(z,1024,L"%ls\\ZFileManager.zsc",dirpath);
  WIN32_FILE_ATTRIBUTE_DATA f;
  return GetFileAttributesEx(z,GetFileExInfoStandard,&f)&&!(f.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&f.nFileSizeLow>0;
 }
 #include "startup.h"
 static void success(void){
+ if(!userAction(cleanInstall?RESET_DATA:0)){
+  say(TR(L"Plugin installed, but the settings update failed. Check your Windows permissions.",L"Plugin instalado, mas houve falha ao atualizar as configurações. Verifique as permissões do Windows."));
+  return;
+ }
  Path exe;swprintf(exe,1024,L"%ls\\ZBrush.exe",root);
- RegSetKeyValue(HKEY_CURRENT_USER,L"Software\\RecentShelfZB",L"ZBrushPath",REG_SZ,exe,(wcslen(exe)+1)*sizeof(WCHAR));
+ RegSetKeyValue(HKEY_CURRENT_USER,PREFKEY,L"ZBrushPath",REG_SZ,exe,(wcslen(exe)+1)*sizeof(WCHAR));
 
- if(RegSetKeyValue(HKEY_CURRENT_USER,L"Software\\RecentShelfZB",L"Startup",REG_DWORD,&automatic,sizeof automatic)!=ERROR_SUCCESS){
- say(TR(L"File History installed, but the startup preference could not be saved.",L"File History instalado, mas não foi possível salvar a preferência de inicialização."));return;}
+ if(RegSetKeyValue(HKEY_CURRENT_USER,PREFKEY,L"Startup",REG_DWORD,&automatic,sizeof automatic)!=ERROR_SUCCESS){
+ say(TR(L"ZFileManager installed, but the startup preference could not be saved.",L"ZFileManager instalado, mas não foi possível salvar a preferência de inicialização."));return;}
  if(!startupChange(TRUE))say(TR(L"An older startup block may still be present. Check DefaultZScript.txt.",L"Pode haver um bloco antigo de inicialização. Verifique DefaultZScript.txt."));
  WCHAR msg[1500];
- swprintf(msg,1500,TR(L"File History v1.0 installed and verified.\n\n%ls\\FileHistoryData\\FileHistory.dll\n\nStart ZBrush. Open ZPlugin > File History > Recent Projects.",L"File History v1.0 instalado e verificado.\n\n%ls\\FileHistoryData\\FileHistory.dll\n\nAbra o ZBrush e acesse ZPlugin > File History > Recent Projects."),folder);
+ swprintf(msg,1500,TR(L"ZFileManager v1.2 installed and verified.\n\n%ls\\ZFileManagerData\\ZFileManager.dll\n\nStart ZBrush. Open ZPlugin > ZFileManager > Recent Projects.",L"ZFileManager v1.2 instalado e verificado.\n\n%ls\\ZFileManagerData\\ZFileManager.dll\n\nAbra o ZBrush e acesse ZPlugin > ZFileManager > Recent Projects."),folder);
  say(msg);
 }
 static BOOL suspended;
 static int operation;
 static BOOL loader(int action){
- Path active[2],held[2];
- for(int k=0;k<2;k++){
- swprintf(active[k],1024,L"%ls\\%ls.zsc",folder,k?L"RecentShelf":L"FileHistory");
+ Path active[3],held[3];
+ for(int k=0;k<3;k++){
+ swprintf(active[k],1024,L"%ls\\%ls.zsc",folder,k==2?L"FileHistory":k==1?L"RecentShelf":L"ZFileManager");
  swprintf(held[k],1024,L"%ls.disabled",active[k]);
- if(action==1&&file(active[k])&&file(held[k])){say(TR(L"Both active and disabled copies exist. Move the .disabled backup out of the plugin folder first.",L"Há cópias ativas e desativadas. Mova o backup .disabled para fora da pasta de plugins antes de continuar."));return FALSE;}
+ if(action==1&&file(held[k])){say(TR(L"A disabled backup already exists. Move the .disabled backup out of the plugin folder first.",L"Já existe um backup desativado. Mova o backup .disabled para fora da pasta de plugins antes de continuar."));return FALSE;}
  }
- BOOL moved=FALSE;
- for(int k=0;k<2;k++){
+ BOOL moved[3]={0};
+ for(int k=0;k<3;k++){
  if(action==1&&file(active[k])){
  if(!MoveFile(active[k],held[k])){
- if(moved)MoveFile(held[0],active[0]);
+ for(int j=0;j<k;j++)if(moved[j])MoveFile(held[j],active[j]);
  return fail(TR(L"Failed to temporarily disable the previous plugin.",L"Não foi possível desativar temporariamente o plugin anterior."));}
- moved=TRUE;
+ moved[k]=TRUE;
  }else if(action==2&&file(held[k])){
  if(!MoveFile(held[k],active[k]))return fail(TR(L"Restore failed. The previous script is saved with a .disabled suffix.",L"Falha na restauração. O script anterior está salvo com o sufixo .disabled."));
  }else if(action==3&&file(held[k])){
@@ -190,15 +196,15 @@ static BOOL loader(int action){
 static BOOL apply(BOOL remove){
  Path data,dll,zsc,znew,dnew,backup;
  if(wcslen(folder)>210){say(TR(L"The destination path is too long.",L"O caminho de destino é muito longo."));return FALSE;}
- swprintf(data,1024,L"%ls\\FileHistoryData",folder);
- swprintf(dll,1024,L"%ls\\FileHistory.dll",data);
- swprintf(zsc,1024,L"%ls\\FileHistory.zsc",folder);
+ swprintf(data,1024,L"%ls\\ZFileManagerData",folder);
+ swprintf(dll,1024,L"%ls\\ZFileManager.dll",data);
+ swprintf(zsc,1024,L"%ls\\ZFileManager.zsc",folder);
  swprintf(znew,1024,L"%ls.%lu.tmp",zsc,GetCurrentProcessId());
  swprintf(dnew,1024,L"%ls.%lu.tmp",dll,GetCurrentProcessId());
  swprintf(backup,1024,L"%ls.%lu.bak",dll,GetCurrentProcessId());
  if(dir(data)&&(GetFileAttributes(data)&FILE_ATTRIBUTE_REPARSE_POINT)){say(TR(L"Cannot install into a redirected plugin data folder.",L"Não é possível instalar em uma pasta de dados redirecionada."));return FALSE;}
  if(remove){
- if(!file(zsc)&&!file(dll)){say(TR(L"File History was not found in this location.",L"O File History não foi encontrado neste local."));return FALSE;}
+ if(!file(zsc)&&!file(dll)){say(TR(L"ZFileManager was not found in this location.",L"O ZFileManager não foi encontrado neste local."));return FALSE;}
  if((file(dll)&&!DeleteFile(dll))||(file(zsc)&&!DeleteFile(zsc)))return fail(TR(L"Could not finish uninstalling. Check file permissions and retry.",L"Não foi possível concluir a desinstalação. Verifique as permissões e tente novamente."));
  RemoveDirectory(data);return TRUE;
  }
@@ -206,15 +212,25 @@ static BOOL apply(BOOL remove){
  BOOL reuse=FALSE;
  if(!*compiled)return FALSE;
  if(!reuse&&!CopyFile(compiled,znew,TRUE))return fail(TR(L"Could not stage the compiled plugin.",L"Não foi possível preparar o plugin compilado."));
- if(!resource(202,dnew)){if(!reuse)DeleteFile(znew);return fail(TR(L"Could not extract FileHistory.dll.",L"Não foi possível extrair FileHistory.dll."));}
+ if(!resource(202,dnew)){if(!reuse)DeleteFile(znew);return fail(TR(L"Could not extract ZFileManager.dll.",L"Não foi possível extrair ZFileManager.dll."));}
  if(!verifyDll(dnew)){DeleteFile(dnew);if(!reuse)DeleteFile(znew);say(TR(L"Staged DLL did not pass verification.",L"A DLL não passou na verificação."));return FALSE;}
  BOOL old=file(dll);
  if(old&&!MoveFile(dll,backup))goto problem;
  if(!MoveFile(dnew,dll)){if(old)MoveFile(backup,dll);goto problem;}
  if(!verifyDll(dll)||(!reuse&&!MoveFileEx(znew,zsc,MOVEFILE_REPLACE_EXISTING))){
  DeleteFile(dll);if(old)MoveFile(backup,dll);goto problem;}
+ Path oldScript,oldData,oldDll;
+ swprintf(oldScript,1024,L"%ls\\FileHistory.zsc.disabled",folder);
+ if(file(oldScript)){
+  swprintf(oldData,1024,L"%ls\\FileHistoryData",folder);
+  swprintf(oldDll,1024,L"%ls\\FileHistory.dll",oldData);
+  if(dir(oldData)&&!(GetFileAttributes(oldData)&FILE_ATTRIBUTE_REPARSE_POINT)&&file(oldDll)){
+   if(DeleteFile(oldDll))RemoveDirectory(oldData);
+   else say(TR(L"The previous FileHistory.dll remains inactive.",L"A versão anterior de FileHistory.dll permanece inativa."));
+  }
+ }
  loader(3);
- if(old&&!DeleteFile(backup))say(TR(L"An inactive .bak file remains in FileHistoryData. The replacement is installed.",L"A nova versão foi instalada. Uma cópia .bak permanece em FileHistoryData."));
+ if(old&&!DeleteFile(backup))say(TR(L"An inactive .bak file remains in ZFileManagerData. The replacement is installed.",L"A nova versão foi instalada. Uma cópia .bak permanece em ZFileManagerData."));
  return TRUE;
 problem:{
  DWORD err=GetLastError();if(!reuse)DeleteFile(znew);DeleteFile(dnew);SetLastError(err);return fail(TR(L"Could not replace the plugin. Check file permissions and retry.",L"Não foi possível substituir o plugin. Verifique as permissões e tente novamente."));}
@@ -238,31 +254,43 @@ static void cleanup(void){
  if(*stage){DeleteFile(source);DeleteFile(compiled);RemoveDirectory(stage);*stage=0;}
 }
 static void start(void){
+ cleanInstall=IsDlgButtonChecked(w,27)==BST_CHECKED;
+ if(cleanInstall&&MessageBox(w,TR(L"Clean installation will remove all settings, collections and history for this Windows user. Continue?",L"A instalação limpa removerá todas as configurações, coleções e o histórico deste usuário do Windows. Continuar?"),title,MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
  automatic=IsDlgButtonChecked(w,23)==BST_CHECKED;
  Path tmp,exe,args;
- if(!GetTempPath(MAX_PATH,tmp)||wcslen(tmp)>180){say(TR(L"Cannot use the temporary directory.",L"Não foi possível usar a pasta temporária."));return;}
- swprintf(stage,1024,L"%lsFileHistory-%lu-%lu",tmp,GetCurrentProcessId(),GetTickCount());
+ DWORD tempLength=GetTempPath(MAX_PATH,tmp);
+ if(!tempLength||tempLength>180){say(TR(L"Cannot use the temporary directory.",L"Não foi possível usar a pasta temporária."));return;}
+ swprintf(stage,1024,L"%lsZFileManager-%lu-%lu",tmp,GetCurrentProcessId(),GetTickCount());
  if(!CreateDirectory(stage,NULL)){*stage=0;fail(TR(L"Cannot create a temporary folder.",L"Não foi possível criar uma pasta temporária."));return;}
- swprintf(source,1024,L"%ls\\FileHistory.txt",stage);
- swprintf(compiled,1024,L"%ls\\FileHistory.zsc",stage);
+ swprintf(source,1024,L"%ls\\ZFileManager.txt",stage);
+ swprintf(compiled,1024,L"%ls\\ZFileManager.zsc",stage);
  if(!resource(201,source)){fail(TR(L"Cannot extract ZScript.",L"Não foi possível extrair o ZScript."));cleanup();return;}
  swprintf(exe,1024,L"%ls\\ZBrush.exe",root);
  swprintf(args,1024,L"\"%ls\"",source);
- Path backup;swprintf(backup,1024,L"%ls\\FileHistory.zsc.disabled",folder);
+ Path backup;swprintf(backup,1024,L"%ls\\ZFileManager.zsc.disabled",folder);
  Path prev,held;
  swprintf(prev,1024,L"%ls\\RecentShelf.zsc",folder);
  swprintf(held,1024,L"%ls.disabled",prev);
- if(bridge(folder)||file(backup)||file(prev)||file(held)){
+ Path legacy,legacyHeld;
+ swprintf(legacy,1024,L"%ls\\FileHistory.zsc",folder);
+ swprintf(legacyHeld,1024,L"%ls.disabled",legacy);
+ if(file(backup)||file(held)||file(legacyHeld)){
+  say(TR(L"A disabled plugin backup exists. Restore or move the .disabled file before updating.",L"Existe um backup desativado. Restaure ou mova o arquivo .disabled antes de atualizar."));
+  cleanup();return;
+ }
+ if(bridge(folder)||file(prev)||file(legacy)){
   operation=1;suspended=install(FALSE);operation=0;
   if(!suspended){cleanup();return;}
  }
  if((INT_PTR)ShellExecute(w,L"open",exe,args,root,SW_SHOWNORMAL)<=32){fail(TR(L"Could not start ZBrush.",L"Não foi possível iniciar o ZBrush."));cleanup();return;}
  ShowWindow(GetDlgItem(w,24),SW_HIDE);ShowWindow(GetDlgItem(w,25),SW_HIDE);
  ShowWindow(GetDlgItem(w,23),SW_HIDE);
+ ShowWindow(GetDlgItem(w,26),SW_HIDE);ShowWindow(GetDlgItem(w,27),SW_HIDE);
  RECT status={12,82,340,152};MapDialogRect(w,&status);
  MoveWindow(GetDlgItem(w,12),status.left,status.top,status.right-status.left,status.bottom-status.top,TRUE);
  EnableWindow(GetDlgItem(w,21),FALSE);
  waiting=1;ticks=stable=last=0;
+ SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
  for(int i=10;i<=13;i++)if(i!=12)EnableWindow(GetDlgItem(w,i),FALSE);
  EnableWindow(GetDlgItem(w,IDOK),FALSE);
  SetDlgItemText(w,12,TR(L"Waiting for ZBrush to compile the plugin. Complete any sign-in or startup prompts. Keep this window open.",L"Aguardando o ZBrush compilar o plugin. Conclua o login e as etapas de inicialização. Mantenha esta janela aberta."));
@@ -276,8 +304,8 @@ static void refreshStatus(void){
   message=active?TR(L"Close ZBrush. Use Browse to select the ZBrush folder.",L"Feche o ZBrush. Clique em Procurar para selecionar a pasta do ZBrush."):
                  TR(L"Use Browse to select the ZBrush folder.",L"Clique em Procurar para selecionar a pasta do ZBrush.");
 #ifdef UNINSTALL_ONLY
- else message=active?TR(L"Close ZBrush first. Only File History will be removed.",L"Feche o ZBrush. Apenas o File History será removido."):
-                     TR(L"Only File History will be removed.",L"Apenas o File History será removido.");
+ else message=active?TR(L"Close ZBrush first. Only ZFileManager will be removed.",L"Feche o ZBrush. Apenas o ZFileManager será removido."):
+                     TR(L"Only ZFileManager will be removed.",L"Apenas o ZFileManager será removido.");
 #else
  else message=active?TR(L"Close ZBrush.",L"Feche o ZBrush."):L"";
 #endif
@@ -289,6 +317,9 @@ static void refreshStatus(void){
  if(wcscmp(previous,message))SetDlgItemText(w,12,message);
 }
 static void translateUI(void){
+ SetDlgItemText(w,26,TR(L"Keep existing settings, collections and history",L"Manter configurações, coleções e histórico"));
+ SetDlgItemText(w,27,TR(L"Perform a clean installation",L"Fazer uma instalação limpa"));
+ SetDlgItemText(w,28,TR(L"Remove all settings, collections and history",L"Remover todas as configurações, coleções e histórico"));
  SetDlgItemText(w,24,TR(L"Use ZBrush folder (all users)",L"Usar pasta do ZBrush (todos os usuários)"));
  SetDlgItemText(w,25,TR(L"Asset Directory...",L"Diretório de assets..."));
  SetDlgItemText(w,20,TR(L"Language",L"Idioma"));
@@ -297,11 +328,11 @@ static void translateUI(void){
  SetDlgItemText(w,13,TR(L"Uninstall",L"Desinstalar"));
  SetDlgItemText(w,IDCANCEL,TR(L"Cancel",L"Cancelar"));
 #ifdef UNINSTALL_ONLY
- SetWindowText(w,TR(L"Uninstall File History v1.0",L"Desinstalar o File History v1.0"));
+ SetWindowText(w,TR(L"Uninstall ZFileManager v1.2",L"Desinstalar o ZFileManager v1.2"));
 #else
- SetWindowText(w,TR(L"File History | Setup v1.0",L"File History | Instalação v1.0"));
+ SetWindowText(w,TR(L"ZFileManager | Setup v1.2",L"ZFileManager | Instalação v1.2"));
  SetDlgItemText(w,IDOK,TR(L"Install or update",L"Instalar ou atualizar"));
- SetDlgItemText(w,23,TR(L"Open File History when ZBrush starts",L"Abrir o File History ao iniciar o ZBrush"));
+ SetDlgItemText(w,23,TR(L"Open ZFileManager when ZBrush starts",L"Abrir o ZFileManager ao iniciar o ZBrush"));
 #endif
  refreshStatus();
 }
@@ -310,7 +341,8 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  INT_PTR themeResult=themed(h,m,a,b,GetModuleHandle(NULL));if(themeResult)return themeResult;
  if(m==WM_INITDIALOG){
 #ifndef UNINSTALL_ONLY
- CheckDlgButton(h,23,BST_CHECKED);
+ CheckDlgButton(h,26,BST_CHECKED);
+ CheckDlgButton(h,23,pref(L"Startup",1)?BST_CHECKED:BST_UNCHECKED);
 #endif
  SendDlgItemMessage(w,21,CB_ADDSTRING,0,(LPARAM)L"English");
  SendDlgItemMessage(w,21,CB_ADDSTRING,0,(LPARAM)L"Português (Brasil)");
@@ -330,14 +362,15 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  if(last==f.nFileSizeLow)stable++;else stable=0;
  last=f.nFileSizeLow;
  if(stable>=2){
+ if(waiting==1)SetWindowPos(w,HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
  waiting=3;KillTimer(w,1);
  Path existing;
  if(!*folder&&!target()){EndDialog(h,0);return TRUE;}
- swprintf(existing,1024,L"%ls\\FileHistoryData\\FileHistory.dll",folder);
+ swprintf(existing,1024,L"%ls\\ZFileManagerData\\ZFileManager.dll",folder);
  if(running()){
- SetDlgItemText(w,12,TR(L"Compilation complete. Close ZBrush now. Setup will finish installing File History v1.0 automatically.",L"Compilação concluída. Feche o ZBrush agora. A instalação do File History v1.0 será concluída automaticamente."));waiting=2;SetTimer(w,1,500,NULL);return TRUE;}
+ SetDlgItemText(w,12,TR(L"Compilation complete. Close ZBrush now. Setup will finish installing ZFileManager v1.2 automatically.",L"Compilação concluída. Feche o ZBrush agora. A instalação do ZFileManager v1.2 será concluída automaticamente."));waiting=2;SetTimer(w,1,500,NULL);return TRUE;}
  waiting=3;
- SetDlgItemText(w,12,TR(L"Installing File History...",L"Instalando o File History..."));
+ SetDlgItemText(w,12,TR(L"Installing ZFileManager...",L"Instalando o ZFileManager..."));
  if(install(FALSE)){suspended=FALSE;success();}
  EndDialog(h,0);return TRUE;
  }}
@@ -354,6 +387,11 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  pt=SendDlgItemMessage(w,21,CB_GETCURSEL,0,0)==1;
  translateUI();return TRUE;}
  if(id==10&&HIWORD(a)==CBN_SELCHANGE){selectRoot();refreshStatus();return TRUE;}
+ if(id==26||id==27){
+  CheckDlgButton(w,26,id==26?BST_CHECKED:BST_UNCHECKED);
+  CheckDlgButton(w,27,id==27?BST_CHECKED:BST_UNCHECKED);
+  return TRUE;
+ }
  if(id==24){refreshStatus();return TRUE;}
  if(id==25){
   if(browseTarget()){
@@ -380,9 +418,19 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  shared=IsDlgButtonChecked(w,24)==BST_CHECKED;
  *folder=0;if(id==13){
  if(!target())return TRUE;
- WCHAR question[1500];swprintf(question,1500,TR(L"Remove File History from this folder?\n\n%ls\n\nYour projects and history will be kept.",L"Remover o File History desta pasta?\n\n%ls\n\nSeus projetos e seu histórico serão mantidos."),folder);
+ BOOL purge=IsDlgButtonChecked(w,28)==BST_CHECKED;
+#ifndef UNINSTALL_ONLY
+ int answer=MessageBox(w,TR(L"Also remove all settings, collections and history for this Windows user? Choose No to keep them.",L"Remover também todas as configurações, coleções e o histórico deste usuário do Windows? Escolha Não para mantê-los."),title,MB_YESNOCANCEL|MB_DEFBUTTON2);
+ if(answer!=IDYES&&answer!=IDNO)return TRUE;
+ purge=answer==IDYES;
+#endif
+ WCHAR question[1500];
+ swprintf(question,1500,TR(L"Uninstall ZFileManager from this folder?\n\n%ls\n\n%ls",L"Desinstalar o ZFileManager desta pasta?\n\n%ls\n\n%ls"),folder,
+  purge?TR(L"All settings, collections and history for this Windows user will be removed.",L"Todas as configurações, coleções e o histórico deste usuário serão removidos."):
+  TR(L"Settings, collections and history will be kept.",L"Configurações, coleções e histórico serão mantidos."));
  if(MessageBox(w,question,title,MB_YESNO|MB_DEFBUTTON2)==IDYES&&install(TRUE)){
- if(startupChange(TRUE))say(TR(L"File History removed.",L"File History removido."));else say(TR(L"Plugin removed. Check DefaultZScript.txt for a remaining File History block.",L"Plugin removido. Verifique se ainda há um bloco do File History em DefaultZScript.txt."));EndDialog(h,0);}}
+ if(purge&&!userAction(PURGE_DATA))say(TR(L"Could not remove all user settings.",L"Não foi possível remover todas as configurações do usuário."));
+ if(startupChange(TRUE))say(TR(L"ZFileManager removed.",L"ZFileManager removido."));else say(TR(L"Plugin removed. Check DefaultZScript.txt for a remaining File History block.",L"Plugin removido. Verifique se ainda há um bloco do File History em DefaultZScript.txt."));EndDialog(h,0);}}
  else{
  *compiled=0;
  if(!target())return TRUE;
@@ -410,7 +458,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,LPWSTR cmd,int show){
  wcscpy(root,v[2]);if(wcscmp(v[3],L"-"))wcscpy(compiled,v[3]);
  Path exe;swprintf(exe,1024,L"%ls\\ZBrush.exe",root);
  if(!file(exe)||!programTarget(folder))return 1;
- WCHAR msg[1500];swprintf(msg,1500,TR(L"%ls File History %ls this shared ZBrush location?\n\n%ls",L"%ls o File History %ls pasta compartilhada do ZBrush?\n\n%ls"),operation==1?TR(L"Temporarily disable",L"Desativar temporariamente"):operation==2?TR(L"Restore",L"Restaurar"):remove?TR(L"Remove",L"Remover"):TR(L"Install",L"Instalar"),remove?TR(L"from",L"desta"):TR(L"in",L"nesta"),folder);
+ WCHAR msg[1500];swprintf(msg,1500,TR(L"%ls ZFileManager %ls this shared ZBrush location?\n\n%ls",L"%ls o ZFileManager %ls pasta compartilhada do ZBrush?\n\n%ls"),operation==1?TR(L"Temporarily disable",L"Desativar temporariamente"):operation==2?TR(L"Restore",L"Restaurar"):remove?TR(L"Remove",L"Remover"):TR(L"Install",L"Instalar"),remove?TR(L"from",L"desta"):TR(L"in",L"nesta"),folder);
  if(MessageBox(NULL,msg,title,MB_YESNO)!=IDYES)return 1;
  return (operation?loader(operation):apply(remove))?0:1;
  }

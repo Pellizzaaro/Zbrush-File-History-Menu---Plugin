@@ -1,9 +1,9 @@
-// File History v1.0 - Windows x64
+// ZFileManager v1.2 - Windows x64
 [VarDef,rsDll,""]
 [VarDef,rsFile,""]
 [VarDef,rsResult,0]
 [RoutineDef,rsShow,
-    [VarSet,rsDll,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]]
+    [VarSet,rsDll,[FileNameResolvePath,"ZFileManagerData/ZFileManager.dll"]]
     [If,[FileExists,rsDll],
         [If,[MemGetSize,RSPathBlock],[MemDelete,RSPathBlock]]
         [MemCreate,RSPathBlock,512,0]
@@ -11,7 +11,7 @@
         [VarSet,rsFile,""]
         [MemReadString,RSPathBlock,rsFile,0]
         [MemDelete,RSPathBlock]
-        [If,rsResult < 0,[Note,"File History could not create the picker."]]
+        [If,rsResult < 0,[Note,"ZFileManager could not create the picker."]]
         [If,rsResult > 0,
             [If,[FileExists,rsFile],
                 [If,rsResult == 1,
@@ -26,11 +26,11 @@
             ]
         ]
     ,
-        [Note,"Missing FileHistoryData/FileHistory.dll beside FileHistory.zsc"]
+        [Note,"Missing ZFileManagerData/ZFileManager.dll beside ZFileManager.zsc"]
     ]
 ,rsStartup]
-[ISubPalette,"ZPlugin:File History"]
-[IButton,"ZPlugin:File History:Recent Projects","Open recent ZPR and ZTL files",
+[ISubPalette,"ZPlugin:ZFileManager"]
+[IButton,"ZPlugin:ZFileManager:Recent Projects","Open recent ZPR and ZTL files",
     [If,[MemGetSize,FH17Automatic],
         [MemDelete,FH17Automatic]
     ,
@@ -38,9 +38,9 @@
     ]
 ]
 [If,[MemGetSize,FH17Scheduled] == 0,
-    [If,[FileExists,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]],
+    [If,[FileExists,[FileNameResolvePath,"ZFileManagerData/ZFileManager.dll"]],
         [MemCreate,FH17Scheduled,1,0]
-        [VarSet,rsDll,[FileNameResolvePath,"FileHistoryData/FileHistory.dll"]]
+        [VarSet,rsDll,[FileNameResolvePath,"ZFileManagerData/ZFileManager.dll"]]
         [VarSet,rsResult,[FileExecute,rsDll,"ScheduleHistory","",0]]
 
     ]

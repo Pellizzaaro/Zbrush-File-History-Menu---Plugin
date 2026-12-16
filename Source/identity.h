@@ -43,7 +43,8 @@ static BOOL resolve(Entry *e){
  if(now.hi||now.lo)e->id=now;
  return FALSE;
 }
-static BOOL reconcile(void){
+static BOOL reconcile(Entry *items,int *length){
+ int count=*length;
  BOOL changed=FALSE;
  for(int i=0;i<count;i++){
   if(resolve(items+i))changed=TRUE;
@@ -51,5 +52,6 @@ static BOOL reconcile(void){
    count--;memmove(items+i,items+i+1,(count-i)*sizeof(Entry));i--;changed=TRUE;break;
   }
  }
+ *length=count;
  return changed;
 }

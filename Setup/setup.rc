@@ -1,11 +1,11 @@
 #include <windows.h>
 100 ICON "Setup/setup.ico"
 1 24 "Setup/app.manifest"
-201 RCDATA "Setup/FileHistory.txt"
-202 RCDATA "FileHistoryData/FileHistory.dll"
-101 DIALOGEX 0,0,352,186
+201 RCDATA "Setup/ZFileManager.txt"
+202 RCDATA "ZFileManagerData/ZFileManager.dll"
+101 DIALOGEX 0,0,352,228
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "File History  |  Setup v1.0"
+CAPTION "ZFileManager  |  Setup v1.2"
 FONT 10,"Segoe UI"
 BEGIN
 LTEXT "Language",20,12,13,116,14
@@ -16,10 +16,12 @@ COMBOBOX 10,12,59,266,120,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 PUSHBUTTON "Browse...",11,283,58,57,17
 AUTOCHECKBOX "Use ZBrush folder (all users)",24,12,81,210,16,WS_TABSTOP
 PUSHBUTTON "Asset Directory...",25,226,79,114,19
-LTEXT "",12,12,121,328,32,SS_NOPREFIX
-AUTOCHECKBOX "Open File History when ZBrush starts",23,12,101,328,14,WS_TABSTOP
-PUSHBUTTON "Uninstall",13,12,157,70,19
-PUSHBUTTON "Cancel",IDCANCEL,170,157,70,19
-DEFPUSHBUTTON "Install or update",IDOK,246,157,94,19
+LTEXT "",12,12,165,328,32,SS_NOPREFIX
+AUTOCHECKBOX "Open ZFileManager when ZBrush starts",23,12,101,328,14,WS_TABSTOP
+AUTOCHECKBOX "Keep existing settings and collections",26,12,121,328,16,WS_TABSTOP
+AUTOCHECKBOX "Perform a clean installation",27,12,141,328,16,WS_TABSTOP
+PUSHBUTTON "Uninstall",13,12,201,70,19
+PUSHBUTTON "Cancel",IDCANCEL,170,201,70,19
+DEFPUSHBUTTON "Install or update",IDOK,246,201,94,19
 END
 #include "../Source/notice.rc"
