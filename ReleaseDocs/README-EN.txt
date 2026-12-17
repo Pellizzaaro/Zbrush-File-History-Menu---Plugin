@@ -1,6 +1,5 @@
 ﻿ZFileManager for ZBrush v1.2 | Windows x64
 
-Made for ZBrush 2026. Older versions may be incompatible.
 The installer, uninstaller and DLL are unsigned.
 
 Close ZBrush before installing. Choose ONE method.
@@ -9,16 +8,13 @@ INSTALLER
 
 1. Run Installer\ZFileManager-Setup.exe and select English if you prefer.
 
-2. Choose the destination for your version.
+2. Choose your ZBrush installation using Browse, or select a detected
+   installation (the folder containing ZBrush.exe).
 
-   ZBrush 2026 or later
-   Click Asset Directory and select the folder containing ZStartup.
-   Alternatively, click Browse, select C:\Program Files\Maxon ZBrush [Year]
-   (the folder containing ZBrush.exe), and check "Use ZBrush folder (all users)".
-
-   ZBrush 2025 or earlier
-   Check "Use ZBrush folder (all users)". If Windows asks for permission,
-   allow the installation.
+   We recommend the Asset Directory for ZBrush 2026 or newer.
+   If it is not detected, open Preferences > Asset Directory > Open Directory
+   in ZBrush, then select that folder in Setup. To install in Program Files,
+   select Use ZBrush folder (all users).
 
 3. Click Install or update. Keep the installer open.
    Wait a few seconds for the installer to prompt you to close ZBrush.
@@ -32,14 +28,14 @@ MANUAL INSTALLATION
 2. Copy ZFileManager.zsc (generated in the same folder as ZFileManager.txt)
    and the ZFileManagerData folder to ONE of these locations.
 
-   ZBrush 2026.1 or later
+   Recommended for ZBrush 2026 or newer
    ZBrush Assets\ZStartup\ZPlugs64
 
-   ZBrush 2026.0 or earlier
+   Shared installation (all users)
    C:\Program Files\Maxon ZBrush [Year]\ZStartup\ZPlugs64
 
-   If the installation uses ZData instead of ZStartup, the shared path is
-   C:\Program Files\Maxon ZBrush [Year]\ZData\ZPlugs64
+   Depending on the installation layout, the shared path may be
+   ZData\ZPlugs64 or ZData\ZStartup\ZPlugs64 within the installation.
 
 3. Restart ZBrush.
 
@@ -53,9 +49,9 @@ only ZFileManager.zsc and the ZFileManagerData folder from that location.
 
 UPGRADING AND RESETTING
 
-Use the installer in the same plugin location as File History. It replaces
+Use the installer in the same plugin location as ZFileManager. It replaces
 the previous plugin and keeps your collections, history and settings by
-default. Manual upgrades require removing the old FileHistory.zsc from the
+default. Manual upgrades require removing the old ZFileManager.zsc from the
 plugin folder before loading ZFileManager. The plugin automatically migrates
 the current user's RecentShelfZB registry key to Software\ZFileManager.
 

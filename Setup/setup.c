@@ -73,7 +73,8 @@ static BOOL subdir(LPCWSTR part){
  Path p;swprintf(p,1024,L"%ls\\%ls",root,part);return dir(p);
 }
 static int layout(void){
- return sharedLayout(subdir(L"ZStartup\\ZPlugs64"),subdir(L"ZData\\ZPlugs64"),subdir(L"ZStartup"),subdir(L"ZData"));
+ return sharedLayout(subdir(L"ZStartup\\ZPlugs64"),subdir(L"ZData\\ZPlugs64"),subdir(L"ZData\\ZStartup\\ZPlugs64"),
+                     subdir(L"ZStartup"),subdir(L"ZData"),subdir(L"ZData\\ZStartup"));
 }
 static void selectRoot(void){
  *chosenAsset=0;*root=0;
@@ -87,6 +88,9 @@ static void selectRoot(void){
   void *info=malloc(n);VS_FIXEDFILEINFO *v=NULL;UINT len=0;
   if(info&&GetFileVersionInfo(exe,0,n,info)&&VerQueryValue(info,L"\\",(void**)&v,&len)&&len>=sizeof(*v)){
    year=HIWORD(v->dwFileVersionMS);minor=LOWORD(v->dwFileVersionMS);
+   if((year<2018||year>2099)&&HIWORD(v->dwProductVersionMS)>=2018&&HIWORD(v->dwProductVersionMS)<=2099){
+    year=HIWORD(v->dwProductVersionMS);minor=LOWORD(v->dwProductVersionMS);
+   }
   }
   free(info);
  }
@@ -94,48 +98,91 @@ static void selectRoot(void){
   const WCHAR *leaf=wcsrchr(root,L'\\');leaf=leaf?leaf+1:root;
   for(const WCHAR *c=leaf;*c;c++)if(*c==L'2'&&c[1]==L'0'){year=_wtoi(c);minor=-1;break;}
  }
- CheckDlgButton(w,24,defaultShared(year,minor,subdir(L"ZStartup"),subdir(L"ZData"))?BST_CHECKED:BST_UNCHECKED);
+ CheckDlgButton(w,24,defaultShared(year,minor,layout())?BST_CHECKED:BST_UNCHECKED);
+ EnableWindow(GetDlgItem(w,24),canUseShared(layout()));
 }
 static BOOL programTarget(WCHAR *destination){
  int kind=layout();if(!kind)return FALSE;
- swprintf(destination,1024,L"%ls\\%ls\\ZPlugs64",root,kind==1?L"ZStartup":L"ZData");
+ swprintf(destination,1024,L"%ls\\%ls",root,sharedPart(kind));
  return TRUE;
 }
-static BOOL browseTarget(void){
- Path p;if(!filePicker(w,p,2))return FALSE;
- WCHAR *name=wcsrchr(p,L'\\');if(!name)return FALSE;
- if(!_wcsicmp(name+1,L"ZPlugs64"))wcscpy(folder,p);
- else if(!_wcsicmp(name+1,L"ZStartup"))swprintf(folder,1024,L"%ls\\ZPlugs64",p);
- else{
- wcscat(p,L"\\ZStartup");
- if(!dir(p)){say(TR(L"The selected directory has no ZStartup folder. Setup cancelled without installing.",L"A pasta selecionada não contém a pasta ZStartup. A instalação foi cancelada."));return FALSE;}
- swprintf(folder,1024,L"%ls\\ZPlugs64",p);
+/* Search initialized profiles for the current Windows user. */
+static int findAssetTarget(WCHAR *destination,BOOL prompt){
+ Path app,pattern,p,candidate,single;
+ int any=0;
+ if(FAILED(SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,0,app)))return FALSE;
+ swprintf(pattern,1024,L"%ls\\Maxon\\ZBrush*",app);
+ for(int pass=0;pass<2;pass++){
+  WIN32_FIND_DATA d;HANDLE h=FindFirstFile(pattern,&d);
+  if(h==INVALID_HANDLE_VALUE)return FALSE;
+  do{
+   if(!(d.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))continue;
+   swprintf(p,1024,L"%ls\\Maxon\\%ls",app,d.cFileName);
+   if(!assetTarget(p,candidate,1024,dir)||wcslen(candidate)>210)continue;
+   if(!pass){wcscpy(single,candidate);any++;continue;}
+   swprintf(p,1024,TR(L"Use this ZBrush asset directory?\n\n%ls\n\nChoose No to check another profile.",L"Usar este diretório de assets do ZBrush?\n\n%ls\n\nEscolha Não para verificar outro perfil."),candidate);
+   int ans=MessageBox(w,p,title,MB_YESNOCANCEL|MB_DEFBUTTON2);
+   if(ans==IDYES){wcscpy(destination,candidate);FindClose(h);return TRUE;}
+   if(ans!=IDNO){FindClose(h);return -1;}
+  }while(FindNextFile(h,&d));
+  FindClose(h);
+  if(!pass){
+   if(any==1){wcscpy(destination,single);return TRUE;}
+   if(!any||!prompt)return FALSE;
+  }
  }
+ return FALSE;
+}
+static BOOL browseTarget(void){
+ Path p,exe,dest;
+ if(!filePicker(w,p,2))return FALSE;
+ size_t n=wcslen(p);
+ while(n>3&&p[n-1]==L'\\')p[--n]=0;
+ swprintf(exe,1024,L"%ls\\ZBrush.exe",p);
+ if(file(exe)){
+  if(wcslen(p)>=190){say(TR(L"The installation path is too long.",L"O caminho da instalação é muito longo."));return FALSE;}
+  add(p);selectRoot();
+  // The user explicitly selected the executable directory.
+  if(programTarget(folder)){
+   shared=TRUE;
+   return TRUE;
+  }
+  int found=findAssetTarget(folder,TRUE);
+  if(found>0){shared=FALSE;return TRUE;}
+  if(found<0)return FALSE;
+  say(TR(L"No plugin directory was found. Select the folder from Preferences > Asset Directory > Open Directory.",L"Nenhuma pasta de plugins foi encontrada. Selecione a pasta em Preferences > Asset Directory > Open Directory."));
+  return FALSE;
+ }
+ if(!assetTarget(p,dest,1024,dir)){
+  say(TR(L"Select the Asset Directory, ZStartup or ZPlugs64.",L"Selecione o diretório de assets, ZStartup ou ZPlugs64."));
+  return FALSE;
+ }
+ n=wcslen(root);
+ if(n&&!_wcsnicmp(dest,root,n)&&(dest[n]==0||dest[n]==L'\\')){
+  Path expected;
+  if(!programTarget(expected)||_wcsicmp(expected,dest)){
+   say(TR(L"Use the detected shared ZBrush plugin folder.",L"Use a pasta compartilhada de plugins do ZBrush detectada."));
+   return FALSE;
+  }
+  shared=TRUE;
+ }else shared=FALSE;
+ wcscpy(folder,dest);
  return TRUE;
 }
 static BOOL target(void){
  if(shared){
   if(programTarget(folder))return TRUE;
-  say(TR(L"Choose a ZBrush installation containing ZStartup or ZData.",L"Escolha uma instalação do ZBrush com ZStartup ou ZData."));return FALSE;
+  say(TR(L"No supported shared plugin directory was found. Choose the user asset directory instead.",L"Nenhuma pasta compartilhada de plugins foi encontrada. Escolha o diretório de assets do usuário."));
+  return FALSE;
  }
  if(*chosenAsset){wcscpy(folder,chosenAsset);return TRUE;}
- Path app,pattern,p;int any=0;
- if(FAILED(SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,0,app)))return FALSE;
- swprintf(pattern,1024,L"%ls\\Maxon\\ZBrush*",app);
- WIN32_FIND_DATA d;HANDLE h=FindFirstFile(pattern,&d);
- if(h!=INVALID_HANDLE_VALUE){
- do{swprintf(p,1024,L"%ls\\Maxon\\%ls\\ZStartup",app,d.cFileName);if(dir(p))any++;}while(FindNextFile(h,&d));
- FindClose(h);}
- h=FindFirstFile(pattern,&d);
- if(h!=INVALID_HANDLE_VALUE){
- do{swprintf(p,1024,L"%ls\\Maxon\\%ls\\ZStartup",app,d.cFileName);if(!dir(p))continue;
- swprintf(folder,1024,L"%ls\\Maxon\\%ls\\ZStartup\\ZPlugs64",app,d.cFileName);
- if(any==1){FindClose(h);return TRUE;}
- swprintf(p,1024,TR(L"Use this ZBrush profile?\n\n%ls\n\nChoose No for the next profile.",L"Usar este perfil do ZBrush?\n\n%ls\n\nEscolha Não para ver o próximo perfil."),folder);
- int ans=MessageBox(w,p,title,MB_YESNOCANCEL);
- if(ans!=IDNO){FindClose(h);return ans==IDYES;}
- }while(FindNextFile(h,&d));FindClose(h);}
- *folder=0;return browseTarget();
+ int found=findAssetTarget(folder,TRUE);
+ if(found>0)return TRUE;
+ if(found<0)return FALSE;
+ if(!browseTarget())return FALSE;
+ CheckDlgButton(w,24,shared?BST_CHECKED:BST_UNCHECKED);
+ if(!shared)wcscpy(chosenAsset,folder);
+ return TRUE;
 }
 static BOOL verifyDll(LPCWSTR path){
  HRSRC res=FindResource(NULL,MAKEINTRESOURCE(202),RT_RCDATA);
@@ -293,26 +340,24 @@ static void start(void){
  SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
  for(int i=10;i<=13;i++)if(i!=12)EnableWindow(GetDlgItem(w,i),FALSE);
  EnableWindow(GetDlgItem(w,IDOK),FALSE);
- SetDlgItemText(w,12,TR(L"Waiting for ZBrush to compile the plugin. Complete any sign-in or startup prompts. Keep this window open.",L"Aguardando o ZBrush compilar o plugin. Conclua o login e as etapas de inicialização. Mantenha esta janela aberta."));
+ SetDlgItemText(w,12,TR(L"Keep this window open while ZBrush compiles the plugin.",L"Mantenha esta janela aberta enquanto o ZBrush compila o plugin."));
  SetTimer(w,1,500,NULL);
 }
 static void refreshStatus(void){
  if(waiting)return;
  BOOL active=running();
  LPCWSTR message;
- if(!SendDlgItemMessage(w,10,CB_GETCOUNT,0,0))
-  message=active?TR(L"Close ZBrush. Use Browse to select the ZBrush folder.",L"Feche o ZBrush. Clique em Procurar para selecionar a pasta do ZBrush."):
-                 TR(L"Use Browse to select the ZBrush folder.",L"Clique em Procurar para selecionar a pasta do ZBrush.");
-#ifdef UNINSTALL_ONLY
- else message=active?TR(L"Close ZBrush first. Only ZFileManager will be removed.",L"Feche o ZBrush. Apenas o ZFileManager será removido."):
-                     TR(L"Only ZFileManager will be removed.",L"Apenas o ZFileManager será removido.");
-#else
- else message=active?TR(L"Close ZBrush.",L"Feche o ZBrush."):L"";
-#endif
- Path preview;WCHAR previous[256]={0};GetDlgItemText(w,12,previous,256);
+ if(active)message=TR(L"Close ZBrush.",L"Feche o ZBrush.");
+ else if(!SendDlgItemMessage(w,10,CB_GETCOUNT,0,0))
+  message=TR(L"Select the folder containing ZBrush.exe.",L"Selecione a pasta que contém ZBrush.exe.");
+ else message=L"";
+ Path preview;Path previous={0};GetDlgItemText(w,12,previous,1024);
  if(!active&&SendDlgItemMessage(w,10,CB_GETCURSEL,0,0)!=CB_ERR){
   if(IsDlgButtonChecked(w,24)==BST_CHECKED&&programTarget(preview))message=preview;
   else if(*chosenAsset)message=chosenAsset;
+  else if(findAssetTarget(preview,FALSE))message=preview;
+  else if(canUseShared(layout()))message=TR(L"Select an Asset Directory or use the ZBrush folder.",L"Selecione o diretório de assets ou use a pasta do ZBrush.");
+  else message=TR(L"Select the Asset Directory.",L"Selecione o diretório de assets.");
  }
  if(wcscmp(previous,message))SetDlgItemText(w,12,message);
 }
@@ -322,6 +367,7 @@ static void translateUI(void){
  SetDlgItemText(w,28,TR(L"Remove all settings, collections and history",L"Remover todas as configurações, coleções e histórico"));
  SetDlgItemText(w,24,TR(L"Use ZBrush folder (all users)",L"Usar pasta do ZBrush (todos os usuários)"));
  SetDlgItemText(w,25,TR(L"Asset Directory...",L"Diretório de assets..."));
+ SetDlgItemText(w,29,TR(L"We recommend the Asset Directory for ZBrush 2026 or newer.",L"Recomendamos o diretório de assets para o ZBrush 2026 ou posterior."));
  SetDlgItemText(w,20,TR(L"Language",L"Idioma"));
  SetDlgItemText(w,22,TR(L"Choose your ZBrush installation",L"Selecione a instalação do ZBrush"));
  SetDlgItemText(w,11,TR(L"Browse...",L"Procurar..."));
@@ -368,14 +414,14 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  if(!*folder&&!target()){EndDialog(h,0);return TRUE;}
  swprintf(existing,1024,L"%ls\\ZFileManagerData\\ZFileManager.dll",folder);
  if(running()){
- SetDlgItemText(w,12,TR(L"Compilation complete. Close ZBrush now. Setup will finish installing ZFileManager v1.2 automatically.",L"Compilação concluída. Feche o ZBrush agora. A instalação do ZFileManager v1.2 será concluída automaticamente."));waiting=2;SetTimer(w,1,500,NULL);return TRUE;}
+ SetDlgItemText(w,12,TR(L"Close ZBrush to finish installation.",L"Feche o ZBrush para concluir a instalação."));waiting=2;SetTimer(w,1,500,NULL);return TRUE;}
  waiting=3;
  SetDlgItemText(w,12,TR(L"Installing ZFileManager...",L"Instalando o ZFileManager..."));
  if(install(FALSE)){suspended=FALSE;success();}
  EndDialog(h,0);return TRUE;
  }}
  if(++ticks==120){
- Path msg;swprintf(msg,1024,TR(L"If ZBrush has finished starting, choose ZScript > Load and open this file. Setup will continue automatically.\n%ls",L"Se o ZBrush já abriu, use ZScript > Load para abrir o arquivo abaixo. A instalação continuará automaticamente.\n%ls"),source);
+ Path msg;swprintf(msg,1024,TR(L"In ZBrush, select ZScript > Load and open this file.\n%ls",L"No ZBrush, acesse ZScript > Load e abra este arquivo.\n%ls"),source);
  SetDlgItemText(w,12,msg);swprintf(msg,1024,L"/select,\"%ls\"",source);
  Path explorer;GetWindowsDirectory(explorer,MAX_PATH);wcscat(explorer,L"\\explorer.exe");ShellExecute(w,NULL,explorer,msg,NULL,SW_SHOWNORMAL);}
  return TRUE;}
@@ -395,12 +441,15 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  if(id==24){refreshStatus();return TRUE;}
  if(id==25){
   if(browseTarget()){
-   wcscpy(chosenAsset,folder);CheckDlgButton(w,24,BST_UNCHECKED);refreshStatus();
+   if(shared)*chosenAsset=0;
+   else wcscpy(chosenAsset,folder);
+   CheckDlgButton(w,24,shared?BST_CHECKED:BST_UNCHECKED);refreshStatus();
   }
   return TRUE;
  }
  if(id==11){
   Path path={0},exe;if(filePicker(w,path,3)){
+   size_t n=wcslen(path);while(n>3&&path[n-1]==L'\\')path[--n]=0;
    swprintf(exe,1024,L"%ls\\ZBrush.exe",path);
    if(!file(exe)||wcslen(path)>=190){say(TR(L"Choose the installation folder containing ZBrush.exe (under 190 characters).",L"Escolha a pasta que contém ZBrush.exe (menos de 190 caracteres)."));return TRUE;}
    add(path);selectRoot();refreshStatus();
@@ -418,6 +467,7 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  shared=IsDlgButtonChecked(w,24)==BST_CHECKED;
  *folder=0;if(id==13){
  if(!target())return TRUE;
+ if(wcslen(folder)>210){say(TR(L"The destination path is too long.",L"O caminho de destino é muito longo."));return TRUE;}
  BOOL purge=IsDlgButtonChecked(w,28)==BST_CHECKED;
 #ifndef UNINSTALL_ONLY
  int answer=MessageBox(w,TR(L"Also remove all settings, collections and history for this Windows user? Choose No to keep them.",L"Remover também todas as configurações, coleções e o histórico deste usuário do Windows? Escolha Não para mantê-los."),title,MB_YESNOCANCEL|MB_DEFBUTTON2);
@@ -434,6 +484,7 @@ static INT_PTR CALLBACK ui(HWND h,UINT m,WPARAM a,LPARAM b){
  else{
  *compiled=0;
  if(!target())return TRUE;
+ if(wcslen(folder)>210){say(TR(L"The destination path is too long.",L"O caminho de destino é muito longo."));return TRUE;}
  start();
  }
  return TRUE;
@@ -459,7 +510,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,LPWSTR cmd,int show){
  Path exe;swprintf(exe,1024,L"%ls\\ZBrush.exe",root);
  if(!file(exe)||!programTarget(folder))return 1;
  WCHAR msg[1500];swprintf(msg,1500,TR(L"%ls ZFileManager %ls this shared ZBrush location?\n\n%ls",L"%ls o ZFileManager %ls pasta compartilhada do ZBrush?\n\n%ls"),operation==1?TR(L"Temporarily disable",L"Desativar temporariamente"):operation==2?TR(L"Restore",L"Restaurar"):remove?TR(L"Remove",L"Remover"):TR(L"Install",L"Instalar"),remove?TR(L"from",L"desta"):TR(L"in",L"nesta"),folder);
- if(MessageBox(NULL,msg,title,MB_YESNO)!=IDYES)return 1;
+ if(remove&&MessageBox(NULL,msg,title,MB_YESNO)!=IDYES)return 1;
  return (operation?loader(operation):apply(remove))?0:1;
  }
  OleInitialize(NULL);INT_PTR r=DialogBox(inst,MAKEINTRESOURCE(101),NULL,ui);w=NULL;cleanup();OleUninitialize();return r==-1;

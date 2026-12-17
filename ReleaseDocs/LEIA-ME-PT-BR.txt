@@ -1,6 +1,5 @@
 ﻿ZFileManager for ZBrush v1.2 | Windows x64
 
-Desenvolvido para o ZBrush 2026. Versões anteriores podem ser incompatíveis.
 O instalador, o desinstalador e a DLL não têm assinatura digital.
 
 Feche o ZBrush antes de instalar. Escolha UM método.
@@ -9,16 +8,13 @@ INSTALADOR
 
 1. Execute Installer\ZFileManager-Setup.exe e, caso deseje, selecione Português (Brasil).
 
-2. Escolha o destino de acordo com a sua versão.
+2. Selecione a instalação detectada ou clique em Procurar e escolha a
+   pasta que contém o arquivo ZBrush.exe.
 
-   ZBrush 2026 ou posterior
-   Clique em Diretório de assets e selecione a pasta que contém ZStartup.
-   Outra opção é clicar em Procurar, selecionar C:\Program Files\Maxon ZBrush [Ano]
-   (onde está o arquivo ZBrush.exe) e marcar "Usar pasta do ZBrush (todos os usuários)".
-
-   ZBrush 2025 ou anterior
-   Marque "Usar pasta do ZBrush (todos os usuários)". Se o Windows solicitar
-   permissão, autorize a instalação.
+   Recomendamos o diretório de assets para o ZBrush 2026 ou posterior.
+   Se não for detectado, abra Preferences > Asset Directory > Open Directory
+   no ZBrush e selecione essa pasta no instalador. Para instalar em Program Files,
+   marque Usar pasta do ZBrush (todos os usuários).
 
 3. Clique em Instalar ou atualizar. Mantenha o instalador aberto.
    Aguarde alguns segundos até que o instalador solicite o fechamento do ZBrush.
@@ -32,14 +28,14 @@ INSTALAÇÃO MANUAL
 2. Copie ZFileManager.zsc (gerado na mesma pasta de ZFileManager.txt)
    e a pasta ZFileManagerData para UM dos locais abaixo.
 
-   ZBrush 2026.1 ou posterior
+   Recomendado para ZBrush 2026 ou posterior
    ZBrush Assets\ZStartup\ZPlugs64
 
-   ZBrush 2026.0 ou anterior
+   Instalação compartilhada (todos os usuários)
    C:\Program Files\Maxon ZBrush [Ano]\ZStartup\ZPlugs64
 
-   Se a instalação usar ZData em vez de ZStartup, o caminho compartilhado é
-   C:\Program Files\Maxon ZBrush [Ano]\ZData\ZPlugs64
+   O caminho compartilhado também pode ser
+   ZData\ZPlugs64 ou ZData\ZStartup\ZPlugs64 dentro da instalação.
 
 3. Reinicie o ZBrush.
 
@@ -53,9 +49,9 @@ apenas ZFileManager.zsc e a pasta ZFileManagerData desse local.
 
 ATUALIZAÇÃO E REDEFINIÇÃO
 
-Use o instalador no mesmo local do File History. Por padrão, ele substitui
+Use o instalador no mesmo local do ZFileManager. Por padrão, ele substitui
 o plugin anterior e mantém coleções, histórico e configurações. Na atualização
-manual, remova FileHistory.zsc da pasta de plugins antes de carregar o
+manual, remova ZFileManager.zsc da pasta de plugins antes de carregar o
 ZFileManager. O plugin migra a chave RecentShelfZB do usuário atual para
 Software\ZFileManager automaticamente.
 
