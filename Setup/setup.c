@@ -196,11 +196,6 @@ static BOOL verifyDll(LPCWSTR path){
  BOOL good=bytes&&GetFileSizeEx(f,&size)&&size.QuadPart==n&&ReadFile(f,bytes,n,&got,NULL)&&got==n&&!memcmp(bytes,expected,n);
  free(bytes);CloseHandle(f);return good;
 }
-static BOOL bridge(LPCWSTR dirpath){
- Path z;swprintf(z,1024,L"%ls\\ZFileManager.zsc",dirpath);
- WIN32_FILE_ATTRIBUTE_DATA f;
- return GetFileAttributesEx(z,GetFileExInfoStandard,&f)&&!(f.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&f.nFileSizeLow>0;
-}
 #include "startup.h"
 static void success(void){
  if(!userAction(cleanInstall?RESET_DATA:0)){
@@ -214,30 +209,68 @@ static void success(void){
  say(TR(L"ZFileManager installed, but the startup preference could not be saved.",L"ZFileManager instalado, mas não foi possível salvar a preferência de inicialização."));return;}
  if(!startupChange(TRUE))say(TR(L"An older startup block may still be present. Check DefaultZScript.txt.",L"Pode haver um bloco antigo de inicialização. Verifique DefaultZScript.txt."));
  WCHAR msg[1500];
- swprintf(msg,1500,TR(L"ZFileManager v1.2 installed and verified.\n\n%ls\\ZFileManagerData\\ZFileManager.dll\n\nStart ZBrush. Open ZPlugin > ZFileManager > Recent Projects.",L"ZFileManager v1.2 instalado e verificado.\n\n%ls\\ZFileManagerData\\ZFileManager.dll\n\nAbra o ZBrush e acesse ZPlugin > ZFileManager > Recent Projects."),folder);
+ swprintf(msg,1500,TR(L"ZFileManager v1.2 was installed.\n\nOpen ZBrush and select ZPlugin > ZFileManager > Recent Projects.",L"O ZFileManager v1.2 foi instalado.\n\nAbra o ZBrush e acesse ZPlugin > ZFileManager > Recent Projects."));
  say(msg);
 }
 static BOOL suspended;
 static int operation;
-static BOOL loader(int action){
- Path active[3],held[3];
- for(int k=0;k<3;k++){
- swprintf(active[k],1024,L"%ls\\%ls.zsc",folder,k==2?L"FileHistory":k==1?L"RecentShelf":L"ZFileManager");
- swprintf(held[k],1024,L"%ls.disabled",active[k]);
- if(action==1&&file(held[k])){say(TR(L"A disabled backup already exists. Move the .disabled backup out of the plugin folder first.",L"Já existe um backup desativado. Mova o backup .disabled para fora da pasta de plugins antes de continuar."));return FALSE;}
+#include "backup.h"
+typedef struct {
+ Path script[SCRIPT_COUNT][2];
+ DWORD error;
+} ScriptFiles;
+static void scriptFiles(ScriptFiles *f){
+ f->error=0;
+ for(int i=0;i<SCRIPT_COUNT;i++){
+  swprintf(f->script[i][SCRIPT_ACTIVE],1024,L"%ls\\%ls.zsc",folder,i==2?L"FileHistory":i==1?L"RecentShelf":L"ZFileManager");
+  swprintf(f->script[i][SCRIPT_HELD],1024,L"%ls.disabled",f->script[i][SCRIPT_ACTIVE]);
  }
- BOOL moved[3]={0};
- for(int k=0;k<3;k++){
- if(action==1&&file(active[k])){
- if(!MoveFile(active[k],held[k])){
- for(int j=0;j<k;j++)if(moved[j])MoveFile(held[j],active[j]);
- return fail(TR(L"Failed to temporarily disable the previous plugin.",L"Não foi possível desativar temporariamente o plugin anterior."));}
- moved[k]=TRUE;
- }else if(action==2&&file(held[k])){
- if(!MoveFile(held[k],active[k]))return fail(TR(L"Restore failed. The previous script is saved with a .disabled suffix.",L"Falha na restauração. O script anterior está salvo com o sufixo .disabled."));
- }else if(action==3&&file(held[k])){
- if(!DeleteFile(held[k]))say(TR(L"An inactive .disabled backup remains in the plugin folder.",L"Uma cópia de segurança .disabled permanece na pasta de plugins."));
- }}
+}
+static int scriptExists(void *ctx,int i,int state){
+ ScriptFiles *f=ctx;
+ return file(f->script[i][state]);
+}
+static int scriptMove(void *ctx,int i,int from,int to){
+ ScriptFiles *f=ctx;
+ LPCWSTR src=f->script[i][from];
+ if(to==SCRIPT_ARCHIVED){
+  Path archived;
+  for(unsigned attempt=0;attempt<100;attempt++){
+   swprintf(archived,1024,L"%ls.%lu-%llu-%u.bak",src,GetCurrentProcessId(),(unsigned long long)GetTickCount64(),attempt);
+   if(MoveFile(src,archived))return 1;
+   DWORD error=GetLastError();
+   if(error!=ERROR_ALREADY_EXISTS&&error!=ERROR_FILE_EXISTS){
+    if(!f->error)f->error=error;
+    return 0;
+   }
+  }
+  if(!f->error)f->error=ERROR_ALREADY_EXISTS;
+  return 0;
+ }
+ if(MoveFile(src,f->script[i][to]))return 1;
+ if(!f->error)f->error=GetLastError();
+ return 0;
+}
+static BOOL hasPreviousScript(void){
+ ScriptFiles files;scriptFiles(&files);
+ for(int i=0;i<SCRIPT_COUNT;i++)
+  if(scriptExists(&files,i,SCRIPT_ACTIVE)||scriptExists(&files,i,SCRIPT_HELD))return TRUE;
+ return FALSE;
+}
+static BOOL loader(int action){
+ ScriptFiles files;scriptFiles(&files);
+ if(action==1){
+  if(pauseScripts(&files,scriptExists,scriptMove))return TRUE;
+  SetLastError(files.error);
+  return fail(TR(L"Could not prepare the previous plugin.",L"Não foi possível preparar o plugin anterior."));
+ }else if(action==2){
+  if(restoreScripts(&files,scriptExists,scriptMove))return TRUE;
+  SetLastError(files.error);
+  return fail(TR(L"Could not restore the previous plugin.",L"Não foi possível restaurar o plugin anterior."));
+ }else if(action==3){
+  for(int i=0;i<SCRIPT_COUNT;i++)
+   if(scriptExists(&files,i,SCRIPT_HELD))DeleteFile(files.script[i][SCRIPT_HELD]);
+ }
  return TRUE;
 }
 static BOOL apply(BOOL remove){
@@ -314,25 +347,14 @@ static void start(void){
  if(!resource(201,source)){fail(TR(L"Cannot extract ZScript.",L"Não foi possível extrair o ZScript."));cleanup();return;}
  swprintf(exe,1024,L"%ls\\ZBrush.exe",root);
  swprintf(args,1024,L"\"%ls\"",source);
- Path backup;swprintf(backup,1024,L"%ls\\ZFileManager.zsc.disabled",folder);
- Path prev,held;
- swprintf(prev,1024,L"%ls\\RecentShelf.zsc",folder);
- swprintf(held,1024,L"%ls.disabled",prev);
- Path legacy,legacyHeld;
- swprintf(legacy,1024,L"%ls\\FileHistory.zsc",folder);
- swprintf(legacyHeld,1024,L"%ls.disabled",legacy);
- if(file(backup)||file(held)||file(legacyHeld)){
-  say(TR(L"A disabled plugin backup exists. Restore or move the .disabled file before updating.",L"Existe um backup desativado. Restaure ou mova o arquivo .disabled antes de atualizar."));
-  cleanup();return;
- }
- if(bridge(folder)||file(prev)||file(legacy)){
+ if(hasPreviousScript()){
   operation=1;suspended=install(FALSE);operation=0;
   if(!suspended){cleanup();return;}
  }
  if((INT_PTR)ShellExecute(w,L"open",exe,args,root,SW_SHOWNORMAL)<=32){fail(TR(L"Could not start ZBrush.",L"Não foi possível iniciar o ZBrush."));cleanup();return;}
  ShowWindow(GetDlgItem(w,24),SW_HIDE);ShowWindow(GetDlgItem(w,25),SW_HIDE);
  ShowWindow(GetDlgItem(w,23),SW_HIDE);
- ShowWindow(GetDlgItem(w,26),SW_HIDE);ShowWindow(GetDlgItem(w,27),SW_HIDE);
+ ShowWindow(GetDlgItem(w,26),SW_HIDE);ShowWindow(GetDlgItem(w,27),SW_HIDE);ShowWindow(GetDlgItem(w,29),SW_HIDE);
  RECT status={12,82,340,152};MapDialogRect(w,&status);
  MoveWindow(GetDlgItem(w,12),status.left,status.top,status.right-status.left,status.bottom-status.top,TRUE);
  EnableWindow(GetDlgItem(w,21),FALSE);
