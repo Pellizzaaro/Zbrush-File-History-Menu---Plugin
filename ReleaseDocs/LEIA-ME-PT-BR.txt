@@ -59,7 +59,7 @@ A instalação limpa redefine os dados do usuário após a instalação bem-suce
 A opção de inicialização define a nova preferência. O desinstalador mantém
 os dados, a menos que você escolha removê-los.
 
-Em Configurações, redefina a interface, limpe o histórico ou redefina todos
-os dados do plugin. Um perfil novo registra arquivos recentes a partir desse
-momento. Essas ações não alteram arquivos ZTL ou ZPR nem os itens recentes
-do Windows.
+
+O SOFTWARE É FORNECIDO "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIAS DE QUALQUER NATUREZA, EXPRESSAS OU IMPLÍCITAS, INCLUINDO, MAS NÃO SE LIMITANDO ÀS GARANTIAS DE COMERCIALIZAÇÃO, ADEQUAÇÃO A UMA FINALIDADE ESPECÍFICA E NÃO VIOLAÇÃO DE DIREITOS.
+
+EM NENHUMA CIRCUNSTÂNCIA OS AUTORES OU TITULARES DOS DIREITOS AUTORAIS SERÃO RESPONSABILIZADOS POR QUAISQUER REIVINDICAÇÕES, DANOS OU OUTRAS RESPONSABILIDADES, SEJAM DE NATUREZA CONTRATUAL, EXTRACONTRATUAL OU DE OUTRA NATUREZA, DECORRENTES DO SOFTWARE, DE SEU USO OU DE QUAISQUER OUTRAS OPERAÇÕES RELACIONADAS AO SOFTWARE.

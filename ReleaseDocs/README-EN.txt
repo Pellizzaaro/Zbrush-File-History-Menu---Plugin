@@ -59,6 +59,10 @@ Choose a clean installation to reset the current user's plugin data after
 installation succeeds. The startup checkbox sets the new startup preference.
 The separate uninstaller keeps your data unless you choose to remove it.
 
-In Settings, reset the interface, clear recent history, or reset all plugin
-data. A new profile starts tracking recent files from that point onward.
-These actions do not modify ZTL or ZPR files or Windows Recent Items.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
