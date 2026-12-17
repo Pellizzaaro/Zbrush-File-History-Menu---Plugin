@@ -1,6 +1,6 @@
 # ZFileManager para ZBrush
 
-**v1.2 r47 · Windows x64 · Candidato a lançamento**
+**v1.2 r54 · Windows x64**
 
 Plugin para consultar arquivos ZTL e ZPR recentes, organizar coleções e importar pastas no ZBrush 2026.
 

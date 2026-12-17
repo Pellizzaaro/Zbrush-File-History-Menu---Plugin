@@ -1,6 +1,6 @@
 # ZFileManager for ZBrush
 
-**v1.2 r47 · Windows x64 · Release candidate**  
+**v1.2 r54 · Windows x64 · Release candidate**  
 [Português do Brasil](LEIA-ME.md)
 
 Browse recent ZTL and ZPR files, organize collections and import folders in ZBrush 2026. Removing a collection removes its references and leaves the original files intact.
