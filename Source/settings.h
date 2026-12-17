@@ -1,5 +1,5 @@
 static void translateMain(HWND w){
- SendDlgItemMessageW(w,64,EM_SETCUEBANNER,FALSE,(LPARAM)TR(L"Search collections",L"Buscar coleções"));
+ SendDlgItemMessageW(w,64,EM_SETCUEBANNER,FALSE,(LPARAM)TR(L"Search",L"Buscar"));
  SetDlgItemTextW(w,33,TR(L"+ New collection",L"+ Nova coleção"));
  SetDlgItemTextW(w,66,TR(L"Close",L"Fechar"));
  SetDlgItemTextW(w,34,TR(L"Rename",L"Renomear"));
@@ -60,7 +60,7 @@ static void showSettings(HWND w){
  if(choice==CLEAR_RECENT){
   recentVisible=recentCount=0;
   memset(recent,0,sizeof(recent));
-  if(currentProject<0){count=0;refresh(w,0);}
+  if(currentProject<0&&!searchView){count=0;refresh(w,0);}
   else selectProject(w,currentProject);
   return;
  }

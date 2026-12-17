@@ -1,3 +1,4 @@
+#include "search.h"
 static WCHAR query[64];
 static int ordered[128],totals[128];
 static BOOL included[128],matches[128];
@@ -22,6 +23,10 @@ static void addBranch(int parent,int level,int *row){
   rowIndex[*row]=i;
   if(*query||!folded[i])addBranch(i,level+1,row);
  }
+}
+static int bySearchPath(const void *a,const void *b){
+ const Membership *x=*(const Membership *const *)a,*y=*(const Membership *const *)b;
+ return _wcsicmp(x->file.path,y->file.path);
 }
 static void orderCollections(void){
  memset(hasChild,0,sizeof(hasChild));
@@ -61,16 +66,33 @@ static void orderCollections(void){
  }
  for(int i=0;i<projects.total;i++){
   if(parentIndex[i]>=0)hasChild[parentIndex[i]]=TRUE;
-  matches[i]=!*query||FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE|NORM_IGNORENONSPACE,
-     projects.names[i],-1,query,-1,NULL,NULL,NULL,0)>=0;
-  if(matches[i]){
-   for(int j=i;j>=0;j=parentIndex[j])included[j]=TRUE;
-  }
+  matches[i]=collectionNameMatches(projects.names[i],query);
  }
- for(int i=0;i<projects.used;i++)
-  for(int j=projects.links[i].project;j>=0;j=parentIndex[j])totals[j]++;
+ if(*query){
+  // A file can be in several collections within the same branch. Count
+  // unique matching paths, just as the search-result grid does.
+  const Membership *hits[4096];int n=0;
+  for(int i=0;i<projects.used;i++)if(fileNameMatches(projects.links[i].file.path,query)){
+   hits[n++]=&projects.links[i];
+   matches[projects.links[i].project]=TRUE;
+  }
+  qsort(hits,n,sizeof(*hits),bySearchPath);
+  BOOL tallied[128]={0};
+  for(int i=0;i<n;i++){
+   if(!i||_wcsicmp(hits[i-1]->file.path,hits[i]->file.path))memset(tallied,0,sizeof(tallied));
+   for(int j=hits[i]->project;j>=0;j=parentIndex[j]){
+    if(tallied[j])break;
+    totals[j]++;tallied[j]=TRUE;
+   }
+  }
+ }else{
+  for(int i=0;i<projects.used;i++)
+   for(int j=projects.links[i].project;j>=0;j=parentIndex[j])totals[j]++;
+ }
+ for(int i=0;i<projects.total;i++)if(matches[i])
+  for(int j=i;j>=0;j=parentIndex[j])included[j]=TRUE;
  int row=0;
- rowIndex[0]=-1;
+ rowIndex[0]=*query?GLOBAL_SEARCH_SCOPE:-1;
  addBranch(-1,0,&row);
  visibleRows=row;
 }

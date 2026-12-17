@@ -1,4 +1,4 @@
-static int fileOwners[4096],sortChoice;
+static int fileOwners[MAX_VIEW_FILES],sortChoice;
 static BOOL sortMenu;
 static const WCHAR *sortLabels[][2]={
  {L"Last opened",L"Última abertura"},
@@ -36,12 +36,12 @@ static ULONGLONG sortTime(FILETIME t){
 }
 // Resolve metadata once per visible file. Never perform disk I/O in qsort.
 static int orderFiles(int preserve){
- static FileRank ranks[4096];
- static Entry copy[4096];
+ static FileRank ranks[MAX_VIEW_FILES];
+ static Entry copy[MAX_VIEW_FILES];
  int by=sortChoice/2,pos=0;
  for(int i=0;i<displayCount;i++){
   LPCWSTR path=items[i].path,leaf=wcsrchr(path,L'\\');
-  FileRank r={.source=i,.owner=currentProject<0?-1:fileOwners[i],.name=leaf?leaf+1:path};
+  FileRank r={.source=i,.owner=currentProject<0&&!searchView?-1:fileOwners[i],.name=leaf?leaf+1:path};
   if(by==0){r.key=sortTime(items[i].stamp);r.unknown=!r.key;}
   else if(by==5)r.key=typeOf(path);
   else if(by!=4){

@@ -129,6 +129,7 @@ static BOOL readProjects(HWND w){
  }
  return ok;
 }
+static LPCWSTR topCollectionLabel(void){return *query?TR(L"Search results",L"Resultados da busca"):RECENT_FILES;}
 static void sidebar(HWND w){
  orderCollections();
  if(!*query&&currentProject>=0&&!indexRow[currentProject]){
@@ -145,7 +146,7 @@ static void sidebar(HWND w){
  if(!rebuild){
   WCHAR first[64];
   SendMessage(list,LB_GETTEXT,0,(LPARAM)first);
-  rebuild=wcscmp(first,RECENT_FILES)!=0;
+  rebuild=wcscmp(first,topCollectionLabel())!=0;
  }
  for(int i=0;!rebuild&&i<visibleRows;i++){
   WCHAR name[64];
@@ -155,7 +156,7 @@ static void sidebar(HWND w){
  if(rebuild){
   SendMessage(list,WM_SETREDRAW,FALSE,0);
   SendMessage(list,LB_RESETCONTENT,0,0);
-  SendMessage(list,LB_ADDSTRING,0,(LPARAM)RECENT_FILES);
+  SendMessage(list,LB_ADDSTRING,0,(LPARAM)topCollectionLabel());
   for(int i=0;i<visibleRows;i++)SendMessage(list,LB_ADDSTRING,0,(LPARAM)projects.names[rowIndex[i+1]]);
   SendMessage(list,LB_SETCURSEL,activeRow,0);
   SendMessage(list,WM_SETREDRAW,TRUE,0);
@@ -177,12 +178,12 @@ static void sidebar(HWND w){
  }
  deletionLabel(w);
  InvalidateRect(list,NULL,FALSE);
- ShowWindow(GetDlgItem(w,20),currentProject<0?SW_SHOW:SW_HIDE);
+ ShowWindow(GetDlgItem(w,20),currentProject<0&&!searchView?SW_SHOW:SW_HIDE);
  ShowWindow(GetDlgItem(w,61),currentProject>=0?SW_SHOW:SW_HIDE);
  ShowWindow(GetDlgItem(w,59),currentProject>=0?SW_SHOW:SW_HIDE);
  EnableWindow(GetDlgItem(w,59),currentProject>=0&&*projects.roots[currentProject]);
  ShowWindow(GetDlgItem(w,36),currentProject>=0?SW_SHOW:SW_HIDE);
- SetDlgItemText(w,19,currentProject<0?RECENT_FILES:projects.names[currentProject]);
+ SetDlgItemText(w,19,currentProject<0?topCollectionLabel():projects.names[currentProject]);
  InvalidateRect(GetDlgItem(w,19),NULL,FALSE);
 }
 static BOOL folderContains(LPCWSTR root,LPCWSTR path,BOOL recursive);
@@ -194,13 +195,19 @@ static int byRecent(const void *a,const void *b){
  int order=compare(&left->file,&right->file);
  return order?order:_wcsicmp(left->file.path,right->file.path);
 }
+#include "searchResults.h"
 static void selectProject(HWND w,int index){
  orderCollections();
- if(currentProject<0){
+ if(currentProject==-1&&!searchView){
   recentCount=count;
   memcpy(recent,items,count*sizeof(Entry));
  }
- if(index<0){
+ searchView=!!*query;
+ if(searchView){
+  if(index<0||index>=projects.total)index=GLOBAL_SEARCH_SCOPE;
+  buildSearchView(index);
+ }else if(index<0){
+  index=-1;
   count=recentCount;
   memcpy(items,recent,count*sizeof(Entry));
  }else{
@@ -248,7 +255,7 @@ static void syncProjectPaths(void){
  BOOL changed=FALSE;
  for(int i=0;i<projects.used;i++){
   Membership *link=&projects.links[i];
-  if(!inBranch(link->project,currentProject))continue;
+  if(currentProject!=GLOBAL_SEARCH_SCOPE&&!inBranch(link->project,currentProject))continue;
   for(int j=0;j<count;j++){
    if(!same(link->file.id,items[j].id))continue;
    if(wcscmp(link->file.path,items[j].path)){
@@ -640,12 +647,12 @@ static void drawProject(DRAWITEMSTRUCT *d){
  }else row.left+=px;
  row.right-=px;
  WCHAR number[16];
- swprintf(number,16,L"%d",index<0?recentVisible:totals[index]);
+ swprintf(number,16,L"%d",index<0?(searchView?searchTotal:recentVisible):totals[index]);
  SIZE digits;
  GetTextExtentPoint32W(dc,number,wcslen(number),&digits);
  label(dc,row,number,selectedRow||target?ink:SECONDARY,DT_RIGHT);
  row.right-=digits.cx+px;
- label(dc,row,index<0?RECENT_FILES:projects.names[index],ink,DT_LEFT);
+ label(dc,row,index<0?topCollectionLabel():projects.names[index],ink,DT_LEFT);
  if(index>=0&&index==landing&&zone){
   int y=zone<0?0:height-2;
   fill(dc,(RECT){0,y,width,y+2},accent);

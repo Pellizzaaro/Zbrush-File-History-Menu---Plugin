@@ -15,7 +15,11 @@
 typedef struct { DWORD volume,hi,lo;FILETIME born; } Identity;
 typedef struct { WCHAR path[MAX_PATH]; FILETIME stamp; } LegacyEntry;
 typedef struct { WCHAR path[MAX_PATH]; FILETIME stamp; Identity id; } Entry;
-static Entry items[4096],recent[64];
+enum { GLOBAL_SEARCH_SCOPE=-2, MAX_VIEW_FILES=4096+64 };
+static Entry items[MAX_VIEW_FILES],recent[64];
+static BOOL searchView;
+static int searchTotal;
+static WCHAR searchReturnName[64],searchReturnRoot[MAX_PATH];
 static int currentProject=-1,recentCount;
 static int count,kind;
 static FILETIME cutoff;
@@ -205,7 +209,7 @@ static void details(HWND w){
 
  KillTimer(w,9);
  bitmap=i>=0?cachedPreview(path):NULL;
- wcscpy(caption,i<0?(currentProject>=0?TR(L"Use Add files to build this collection",L"Use Adicionar arquivos para preencher esta coleção"):!displayCount?TR(L"No files in this date range",L"Nenhum arquivo neste período"):TR(L"Choose a project or tool",L"Escolha um projeto ou uma ferramenta")):TR(L"Loading preview...",L"Carregando prévia..."));
+ wcscpy(caption,i<0?(searchView?TR(L"No matching files.",L"Nenhum arquivo encontrado."):currentProject>=0?TR(L"Use Add files to build this collection",L"Use Adicionar arquivos para preencher esta coleção"):!displayCount?TR(L"No files in this date range",L"Nenhum arquivo neste período"):TR(L"Choose a project or tool",L"Escolha um projeto ou uma ferramenta")):TR(L"Loading preview...",L"Carregando prévia..."));
  if(i>=0&&!bitmap)SetTimer(w,9,55,NULL);
  else InvalidateRect(GetDlgItem(w,16),NULL,FALSE);
 
@@ -226,6 +230,46 @@ static LRESULT CALLBACK collectionKeys(HWND child,UINT msg,WPARAM wp,LPARAM lp,U
   return 0;
  }
  return DefSubclassProc(child,msg,wp,lp);
+}
+// Run after native text editing as a fallback if an EN_CHANGE notification
+// is missed. The current query is compared before rebuilding the list.
+enum { SEARCH_CHANGED=WM_APP+20 };
+static void updateCollectionSearch(HWND w){
+ if(!layoutReady)return;
+ WCHAR raw[64]={0},next[64];
+ GetDlgItemTextW(w,64,raw,64);
+ trimQuery(next,raw);
+ if(!wcscmp(query,next))return;
+ if(!searchView&&*next){
+  searchReturnName[0]=searchReturnRoot[0]=0;
+  if(currentProject>=0){
+   wcscpy(searchReturnName,projects.names[currentProject]);
+   wcscpy(searchReturnRoot,projects.roots[currentProject]);
+  }
+ }
+ int scope=GLOBAL_SEARCH_SCOPE;
+ if(!*next){
+  scope=currentProject;
+  if(scope<0){
+   scope=-1;
+   for(int j=0;*searchReturnName&&j<projects.total;j++)
+    if(!_wcsicmp(searchReturnName,projects.names[j])&&!_wcsicmp(searchReturnRoot,projects.roots[j])){scope=j;break;}
+  }
+ }
+ wcscpy(query,next);
+ resetMarks();
+ selectProject(w,scope);
+ SendDlgItemMessage(w,32,LB_SETTOPINDEX,0,0);
+}
+static LRESULT CALLBACK searchProc(HWND edit,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+ if(msg==WM_NCDESTROY){RemoveWindowSubclass(edit,searchProc,id);return DefSubclassProc(edit,msg,wp,lp);}
+ LRESULT result=DefSubclassProc(edit,msg,wp,lp);
+ switch(msg){
+ case WM_CHAR:case WM_KEYDOWN:case WM_KEYUP:case WM_PASTE:case WM_CUT:case WM_CLEAR:
+ case WM_UNDO:case EM_UNDO:case EM_REPLACESEL:case WM_SETTEXT:case WM_IME_COMPOSITION:
+  PostMessageW(GetParent(edit),SEARCH_CHANGED,0,0);break;
+ }
+ return result;
 }
 static void choose(HWND w,WCHAR *path){
  DWORD attr=GetFileAttributes(path);
@@ -304,7 +348,7 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(msg==WM_TIMER&&wp==44){if(!updating&&dragging<0)nextThumb(w);return TRUE;}
  if(msg==WM_INITDIALOG){
   portuguese=pref(L"InterfaceLanguage",0)==1;
-  query[0]=0;
+  query[0]=0;searchView=FALSE;searchTotal=0;searchReturnName[0]=searchReturnRoot[0]=0;
   SendDlgItemMessage(w,64,EM_SETLIMITTEXT,63,0);
   translateMain(w);
   updating=FALSE;previewRequest[0]=0;record(L"Dialog initialized");startupOn=lp!=0;
@@ -346,7 +390,7 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   for(HWND child=GetWindow(w,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
    SetWindowSubclass(child,collectionKeys,78,0);
   SetWindowSubclass(GetDlgItem(w,32),markProc,12,0);
-  readProjects(w);
+  SetWindowSubclass(GetDlgItem(w,64),searchProc,20,0);
   if(readProjects(w))pruneFolders(w,&currentProject);
   SendDlgItemMessage(w,32,LB_SETITEMHEIGHT,0,px*3+2*max(2,px/4));
   initDates(w);
@@ -375,10 +419,17 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   BOOL changed=idx>=0&&idx<count&&resolve(items+idx);
   for(int n=0;n<3&&n<count;n++){int j=sweep++%count;
    if(j!=idx&&resolve(items+j))changed=TRUE;}
-  if(changed&&currentProject>=0)syncProjectPaths();
-  if(changed||filteredCount()!=displayCount)refresh(w,idx>=0?idx:0);
+  if(changed&&searchView){
+   syncProjectPaths();
+   reconcile(recent,&recentCount);
+   selectProject(w,currentProject);
+  }else{
+   if(changed&&currentProject>=0)syncProjectPaths();
+   if(changed||filteredCount()!=displayCount)refresh(w,idx>=0?idx:0);
+  }
   return TRUE;}
  if(msg==WM_DESTROY){layoutReady=FALSE;minimumWindow.cx=0;DragAcceptFiles(w,FALSE);if(heading)DeleteObject(heading);heading=NULL;updating=TRUE;KillTimer(w,44);KillTimer(w,33);KillTimer(w,9);return FALSE;}
+ if(msg==SEARCH_CHANGED){updateCollectionSearch(w);return TRUE;}
  if(msg==WM_APP+19){
   if(wcscmp(previewRequest,selected(w)>=0?items[selected(w)].path:L""))details(w);
   return TRUE;
@@ -403,16 +454,12 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(msg!=WM_COMMAND)return FALSE;
  if(GetFocus()==GetDlgItem(w,64)){
   if(LOWORD(wp)==IDOK){SetFocus(GetDlgItem(w,32));return TRUE;}
-  if(LOWORD(wp)==IDCANCEL&&!lp&&*query){SetDlgItemTextW(w,64,L"");return TRUE;}
+  if(LOWORD(wp)==IDCANCEL&&!lp&&GetWindowTextLengthW(GetDlgItem(w,64))){SetDlgItemTextW(w,64,L"");updateCollectionSearch(w);return TRUE;}
  }
  int i=selected(w);
  switch(LOWORD(wp)){
  case 64:
-  if(layoutReady&&HIWORD(wp)==EN_CHANGE){
-   GetDlgItemTextW(w,64,query,64);
-   resetMarks();
-   sidebar(w);
-  }
+  if(HIWORD(wp)==EN_CHANGE)updateCollectionSearch(w);
   return TRUE;
  case 49:showSettings(w);return TRUE;
  case 65:
@@ -461,28 +508,45 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(LOWORD(wp)==14){
   if(i<0||i>=displayCount)return TRUE;
   Entry entry=items[i];
+  int owner=(searchView||currentProject>=0)?fileOwners[i]:-1;
+  if(owner>=projects.total)return TRUE;
   WCHAR prompt[512];
-  if(currentProject>=0)swprintf(prompt,512,TR(L"Remove from collection \"%ls\"?\n\n%ls",L"Remover da coleção \"%ls\"?\n\n%ls"),projects.names[fileOwners[i]],entry.path);
+  if(owner>=0)swprintf(prompt,512,TR(L"Remove from collection \"%ls\"?\n\n%ls",L"Remover da coleção \"%ls\"?\n\n%ls"),projects.names[owner],entry.path);
   else swprintf(prompt,512,TR(L"Remove from Recent files?\n\n%ls",L"Remover dos arquivos recentes?\n\n%ls"),entry.path);
   KillTimer(w,33);
-  int answer=MessageBox(w,prompt,currentProject>=0?TR(L"Remove from collection",L"Remover da coleção"):TR(L"Remove from ZFileManager",L"Remover do ZFileManager"),MB_YESNO|MB_DEFBUTTON2);
+  int answer=MessageBox(w,prompt,owner>=0?TR(L"Remove from collection",L"Remover da coleção"):TR(L"Remove from ZFileManager",L"Remover do ZFileManager"),MB_YESNO|MB_DEFBUTTON2);
   if(answer==IDYES){
-   if(currentProject>=0)unlinkProject(w,&entry,fileOwners[i]);
+   if(owner>=0)unlinkProject(w,&entry,owner);
    else if(removeHistoryEntry(&entry)){
-    count--;
-    memmove(items+i,items+i+1,(count-i)*sizeof(Entry));
-    refresh(w,i);
+    if(searchView){
+     for(int j=0;j<recentCount;j++)if(!_wcsicmp(recent[j].path,entry.path)||same(recent[j].id,entry.id)){
+      recentCount--;memmove(recent+j,recent+j+1,(recentCount-j)*sizeof(Entry));break;
+     }
+     selectProject(w,currentProject);
+    }else{
+     count--;
+     memmove(items+i,items+i+1,(count-i)*sizeof(Entry));
+     refresh(w,i);
+    }
    }else MessageBox(w,TR(L"Could not update ZFileManager. Please try again.",L"Não foi possível atualizar o ZFileManager. Tente novamente."),L"ZFileManager",MB_OK);
   }
   SetTimer(w,33,1800,NULL);
   return TRUE;
  }
- if(i>=0&&i<count&&LOWORD(wp)!=IDCANCEL&&resolve(items+i)){
-  if(currentProject>=0)syncProjectPaths();
-  refresh(w,i);
- }
  WCHAR path[MAX_PATH]={0};
- if(i>=0&&i<count)wcscpy(path,items[i].path);
+ if(i>=0&&i<count){
+  BOOL moved=LOWORD(wp)!=IDCANCEL&&resolve(items+i);
+  wcscpy(path,items[i].path);
+  if(moved){
+   if(searchView){
+    syncProjectPaths();reconcile(recent,&recentCount);
+    selectProject(w,currentProject);
+   }else{
+    if(currentProject>=0)syncProjectPaths();
+    refresh(w,-1-i);
+   }
+  }
+ }
  switch(LOWORD(wp)){
  case 17:case 18:viewMode(w,LOWORD(wp)==18);savePref(L"DetailsView",reportMode);break;
  case IDOK:if(i>=0)choose(w,path);break;

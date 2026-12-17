@@ -62,7 +62,7 @@ static ULONGLONG calendarDay(SYSTEMTIME time){
 }
 #include "fileSort.h"
 static int filteredCount(void){
- if(currentProject>=0)return count;
+ if(searchView||currentProject>=0)return count;
  int days=dates[dateFilter].days;
  if(!days)return count;
  SYSTEMTIME now;GetLocalTime(&now);
@@ -201,14 +201,14 @@ static void refresh(HWND w,int pos){
  int prior=keep?-pos-1:-1;
  Entry saved={0};
  if(prior>=0&&prior<count)saved=items[prior];
- if(currentProject<0){
+ if(currentProject<0&&!searchView){
   qsort(items,count,sizeof(Entry),compare);
   if(keep)for(int j=0;j<count;j++)if(!_wcsicmp(saved.path,items[j].path)){prior=j;break;}
  }
  displayCount=filteredCount();
  int after=orderFiles(prior);
  if(keep)pos=after;
- if(currentProject<0){recentVisible=displayCount;InvalidateRect(GetDlgItem(w,32),NULL,FALSE);}
+ if(currentProject<0&&!searchView){recentVisible=displayCount;InvalidateRect(GetDlgItem(w,32),NULL,FALSE);}
  InvalidateRect(GetDlgItem(w,19),NULL,FALSE);
  for(int i=0;i<displayCount;i++){
   WCHAR *p=wcsrchr(items[i].path,L'\\');
