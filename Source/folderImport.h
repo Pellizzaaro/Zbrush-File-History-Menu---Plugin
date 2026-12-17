@@ -103,6 +103,7 @@ static int ensureBranch(WCHAR *path,size_t rootLength,int group){
  return folderNode(path,group);
 }
 static BOOL mergeScan(HWND w,ScanJob *job,int target,int group,BOOL syncing){
+ if(job->result==SCAN_CANCEL)return FALSE;
  int before=projects.used;
  ScanResult result=job->result;
  BOOL seen[4096]={0};
