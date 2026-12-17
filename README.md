@@ -25,7 +25,7 @@ The build produces `ZFileManagerData/ZFileManager.dll`, `ZFileManager-Setup.exe`
 
 ## License
 
-The [original File History license](LICENSE) permits free redistribution only. Keep the license and copyright notice with all copies.
+The (LICENSE) permits free redistribution only. Keep the license and copyright notice with all copies.
 
 ## Collection removal in r54
 
