@@ -347,6 +347,7 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
    SetWindowSubclass(child,collectionKeys,78,0);
   SetWindowSubclass(GetDlgItem(w,32),markProc,12,0);
   readProjects(w);
+  if(readProjects(w))pruneFolders(w,&currentProject);
   SendDlgItemMessage(w,32,LB_SETITEMHEIGHT,0,px*3+2*max(2,px/4));
   initDates(w);
   DWORD sort=pref(L"FileSort",0);sortChoice=sort<2*ARRAYSIZE(sortLabels)?(int)sort:0;
@@ -364,6 +365,13 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   if(updating||dragging>=0||splitDrag||!IsWindowEnabled(w))return TRUE;
   int idx=selected(w);
   static unsigned sweep;
+  static ULONGLONG lastCheck;
+  ULONGLONG now=GetTickCount64();
+  if(!editing&&!datePopup&&GetForegroundWindow()==w&&now-lastCheck>=15000){
+   lastCheck=now;
+   int next=currentProject;
+   if(pruneFolders(w,&next)){selectProject(w,next);return TRUE;}
+  }
   BOOL changed=idx>=0&&idx<count&&resolve(items+idx);
   for(int n=0;n<3&&n<count;n++){int j=sweep++%count;
    if(j!=idx&&resolve(items+j))changed=TRUE;}
@@ -423,10 +431,7 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   if(HIWORD(wp)==LBN_SELCHANGE){
    int row=SendDlgItemMessage(w,32,LB_GETCURSEL,0,0);
    if(row>=0&&row<=visibleRows&&rowIndex[row]!=currentProject){
-    KillTimer(w,33);
-    if(row>0)syncFolder(w,rowIndex[row],FALSE);
-    SetTimer(w,33,1800,NULL);
-    selectProject(w,rowIndex[row]);
+    refreshCollection(w,rowIndex[row],FALSE);
    }
   }
   return TRUE;
@@ -448,12 +453,7 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
   return TRUE;
  }
  case 59:
-  if(currentProject>=0){
-   KillTimer(w,33);
-   syncFolder(w,currentProject,TRUE);
-   selectProject(w,currentProject);
-   SetTimer(w,33,1800,NULL);
-  }
+  if(currentProject>=0)refreshCollection(w,currentProject,TRUE);
   return TRUE;
  case 36:if(currentProject>=0)addFiles(w);return TRUE;
  }

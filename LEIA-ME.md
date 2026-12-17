@@ -24,4 +24,10 @@ A compilação gera a DLL em `ZFileManagerData/ZFileManager.dll`, o instalador `
 
 ## Licença
 
-A [licença original do File History](LICENSE) permite apenas a redistribuição gratuita. Mantenha a licença e o aviso de direitos autorais em todas as cópias.
+A (LICENSE) permite apenas a redistribuição gratuita. Mantenha a licença e o aviso de direitos autorais em todas as cópias.
+
+## Remoção de coleções na r54
+
+A remoção manual inclui todas as subcoleções, mesmo recolhidas ou ocultas por filtros.
+O plugin verifica as pastas ao abrir, selecionar ou atualizar uma coleção e periodicamente durante a navegação.
+A limpeza automática remove apenas vínculos com caminhos ausentes em unidades locais fixas. Mover ou renomear uma pasta também pode tornar o caminho antigo inexistente. Pastas vazias, locais de rede e unidades removíveis são preservados. O plugin nunca exclui as pastas ou os arquivos originais.

@@ -469,6 +469,20 @@ static BOOL rememberRemovedBranches(void){
    }
   }
  }
+ // A single exclusion covers the entire physical subtree unless a retained
+ // descendant independently synchronizes part of that tree.
+ for(int i=0;i<projects.total;i++)if(keep[i]){
+  size_t longest=0;
+  BOOL covered=FALSE;
+  for(int j=0;j<projects.total;j++){
+   if(projects.recursive[j]!=projects.recursive[i])continue;
+   size_t n=wcslen(projects.roots[j]);
+   if(n>longest&&folderContains(projects.roots[j],projects.roots[i],TRUE)){
+    longest=n;covered=marked[j];
+   }
+  }
+  if(covered){keep[i]=FALSE;needed--;}
+ }
  if(needed>freeSlots)return FALSE;
  int slot=0;
  for(int i=0;i<projects.total;i++)if(keep[i]){
@@ -478,24 +492,8 @@ static BOOL rememberRemovedBranches(void){
  }
  return TRUE;
 }
-static void deleteCollections(HWND w){
- if(!markCount&&currentProject<0)return;
- WCHAR question[256];
- if(markCount>1)swprintf(question,256,TR(L"Remove %d selected collections?",L"Remover %d coleções selecionadas?"),markCount);
- else{
-  int target=currentProject;
-  if(markCount==1)for(int i=0;i<projects.total;i++)if(marked[i]){target=i;break;}
-  if(target<0||target>=projects.total)return;
-  swprintf(question,256,TR(L"Remove collection “%ls”?",L"Remover a coleção “%ls”?"),projects.names[target]);
- }
- if(MessageBox(w,question,PROJECT_TITLE,MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
- if(!markCount)marked[currentProject]=TRUE;
- if(!rememberRemovedBranches()){
-  if(!markCount)resetMarks();
-  MessageBox(w,TR(L"Folder exclusion limit reached.",L"Limite de exclusões atingido."),PROJECT_TITLE,MB_OK);
-  return;
- }
- for(int i=projects.total-1;i>=0;i--)if(marked[i]){
+static void removeRows(HWND w,const BOOL *removeSet){
+ for(int i=projects.total-1;i>=0;i--)if(removeSet[i]){
   unlinkProject(w,NULL,i);
  }
  for(int i=0;i<256;i++){
@@ -507,7 +505,67 @@ static void deleteCollections(HWND w){
   if(!needed)projects.excludedFolders[i].group=0;
  }
  resetMarks();
+}
+static int expandSelection(BOOL *removeSet){
+ int total=0;
+ for(int i=0;i<projects.total;i++){
+  removeSet[i]=FALSE;
+  for(int j=i;j>=0;j=parentIndex[j]){
+   if(markCount?marked[j]:j==currentProject){
+    removeSet[i]=TRUE;total++;break;
+   }
+  }
+ }
+ return total;
+}
+static void deleteCollections(HWND w){
+ if(!markCount&&currentProject<0)return;
+ orderCollections();
+ BOOL removeSet[128],saved[128];
+ int total=expandSelection(removeSet);
+ if(!total)return;
+ WCHAR question[320];
+ if(total==1){
+  int i=0;while(!removeSet[i])i++;
+  swprintf(question,320,TR(L"Remove collection “%ls”?",L"Remover a coleção “%ls”?"),projects.names[i]);
+ }else swprintf(question,320,TR(L"Remove %d collections in total, including all nested subcollections?",L"Remover %d coleções no total, incluindo todas as subcoleções aninhadas?"),total);
+ if(MessageBox(w,question,PROJECT_TITLE,MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
+ memcpy(saved,marked,sizeof(saved));memcpy(marked,removeSet,sizeof(marked));
+ if(!rememberRemovedBranches()){
+  memcpy(marked,saved,sizeof(saved));
+  MessageBox(w,TR(L"Folder exclusion limit reached.",L"Limite de exclusões atingido."),PROJECT_TITLE,MB_OK);
+  return;
+ }
+ removeRows(w,removeSet);
  commitProject(w,-1);
+}
+#include "folderPresence.h"
+// Automatic cleanup must not permanently exclude paths that may be recreated.
+static BOOL pruneFolders(HWND w,int *next){
+ BOOL gone[128]={0};
+ int removed=0,index=*next;
+ for(int i=0;i<projects.total;i++){
+  if(!*projects.roots[i]||!folderGone(projects.roots[i]))continue;
+  gone[i]=TRUE;removed++;
+  if(i==*next)index=-1;
+  else if(i<*next)index--;
+ }
+ if(!removed)return FALSE;
+ removeRows(w,gone);
+ if(!storeProjects()){
+  readProjects(w);index=-1;
+  record(L"Folder cleanup could not be saved; collections reloaded");
+ }
+ *next=index;
+ orderCollections();
+ return TRUE;
+}
+static void refreshCollection(HWND w,int index,BOOL manual){
+ KillTimer(w,33);
+ pruneFolders(w,&index);
+ if(index>=0)syncFolder(w,index,manual);
+ selectProject(w,index);
+ SetTimer(w,33,1800,NULL);
 }
 static void addFiles(HWND w){
  WCHAR *paths=calloc(65536,sizeof(WCHAR));

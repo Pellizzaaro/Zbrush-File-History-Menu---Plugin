@@ -26,3 +26,11 @@ The build produces `ZFileManagerData/ZFileManager.dll`, `ZFileManager-Setup.exe`
 ## License
 
 The [original File History license](LICENSE) permits free redistribution only. Keep the license and copyright notice with all copies.
+
+## Collection removal in r54
+
+Manual removal includes all nested collections, even when collapsed or filtered.
+ZFileManager checks linked folders on opening, on selection or refresh, and periodically while browsing.
+Automatic cleanup only removes confirmed missing folder links on fixed local drives. A move or rename can also make a saved path disappear. Empty folders, network locations and removable drives are retained. The plugin never deletes the original folders or sculptures.
+
+Run `python3 Tests/test_collections.py` on Linux with GCC for simulated folder and collection tests.
