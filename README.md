@@ -4,7 +4,7 @@
 [Português do Brasil](LEIA-ME.md)
 
 GET IT ON GUMROAD
-pellizzaaro.gumroad.com/l/ZFileHistoryPlugin
+[pellizzaaro.gumroad.com/l/ZFileHistoryPlugin](https://pellizzaaro.gumroad.com/l/ZFileHistoryPlugin)
 
 Browse recent ZTL and ZPR files, organize collections and import folders in ZBrush 2026. Removing a collection removes its references and leaves the original files intact.
 
